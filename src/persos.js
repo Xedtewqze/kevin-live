@@ -68,6 +68,19 @@ export function courir(c, p, k = 1, o = {}) {
   if (o.arme) c.rArm.rotation.set(-2.5 + Math.sin(p * 0.5) * 0.35 + (o.frappe || 0) * 1.6, 0, 0.12);
   c.head.rotation.set(-0.12 + Math.sin(p * 2) * 0.04, o.regard || 0, Math.sin(p) * 0.04);
 }
+// danses : p = temps en battements ; meneur = devant, sinon danseur du fond
+export function danser(c, cle, p, meneur = true) {
+  const s = Math.sin(p * Math.PI), r = Math.abs(s), q = Math.sin(p * Math.PI * 2); c.torso.rotation.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.lLeg.rotation.set(0, 0, 0); c.rLeg.rotation.set(0, 0, 0);
+  if (cle === 'soleil' && meneur) {   // genou levé, buste qui bascule, grand bras tendu
+    c.body.position.y = -0.17 + r * 0.13; c.body.rotation.z = 0.1 + s * 0.17; c.body.rotation.y = -0.18 + s * 0.12; c.torso.rotation.set(0.1 - r * 0.1, s * 0.2, s * 0.12);
+    c.lLeg.rotation.set(-1.0 - s * 0.35, 0, -0.32); c.rLeg.rotation.set(-0.15 + s * 0.25, 0, 0.62); c.lArm.rotation.set(-0.5 + q * 0.2, 0, -1.0 - s * 0.25); c.rArm.rotation.set(-0.45, 0, 1.75 + s * 0.3); c.head.rotation.set(-0.12, s * 0.12, -s * 0.16);
+  } else if (cle === 'soleil') {   // au fond : un bras en l'air, puis l'autre
+    c.body.position.y = r * 0.1; c.body.rotation.z = s * 0.1; c.lArm.rotation.set(-0.15, 0, -1.35 - s * 1.35); c.rArm.rotation.set(-0.15, 0, 1.35 - s * 1.35); c.lLeg.rotation.z = -0.14; c.rLeg.rotation.z = 0.14; c.head.rotation.z = -s * 0.12;
+  } else {   // « allô doudou » : jambes bien écartées, mains sur les cuisses, tout le corps rebondit d'un côté à l'autre
+    const b = Math.abs(q); c.body.position.y = -0.1 - b * 0.06; c.body.position.x = s * 0.09; c.body.rotation.z = -s * 0.07; c.body.rotation.y = s * 0.1; c.torso.rotation.set(0.17 + b * 0.05, s * 0.1, s * 0.13);
+    c.lLeg.rotation.set(-0.25 - b * 0.1, 0, -0.56 + s * 0.12); c.rLeg.rotation.set(-0.25 - b * 0.1, 0, 0.56 + s * 0.12); c.lArm.rotation.set(-0.5 - b * 0.08, 0, -0.3 - s * 0.1); c.rArm.rotation.set(-0.5 - b * 0.08, 0, 0.3 - s * 0.1); c.head.rotation.set(-0.12 + b * 0.05, -s * 0.12, -s * 0.12); }
+}
+export function danseur(id, lunettes = true) { const c = perso(id, 1.1); c.expr('euphorie'); if (!lunettes) return c; const l = outil(b => { for (const x of [-1, 1]) b.ra(0.2, 0.13, 0.05, '#14121c', x * 0.12, 0, 0, 0, 0.02); b.bx(0.1, 0.03, 0.04, '#14121c', 0, 0.03, 0); }); c.head.add(l); c.lunettes = l; return c; }
 // devoir oublié : une copie avec des dents
 export function monstre() {
   const g = new THREE.Group(), t = canvasTex(256, 330, (q, W, H) => { q.fillStyle = '#fffdf4'; q.fillRect(0, 0, W, H); q.fillStyle = 'rgba(110,150,220,.55)'; for (let y = 24; y < H; y += 20) q.fillRect(0, y, W, 2); q.fillStyle = 'rgba(230,60,70,.8)'; q.fillRect(34, 0, 4, H); fitText(q, '0/20', W * 0.72, 40, 110, 50, 900, '#d9302a');

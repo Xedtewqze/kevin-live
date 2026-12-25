@@ -1,6 +1,8 @@
 // Les règles du jeu, sans image ni son (testées par tests/regles.test.mjs).
 // Tout ce qui vient du live passe par recevoir({ type:'like'|'chat'|'cadeau'|'abonne'|'partage', nom, texte, pieces, nombre }).
 export const REGLES = { depart: 25, max: 60, monde: 336, porte: 168, premierePorte: 110, vote: 85, vies: 3, objectif: 5, nbMondes: 5, milieu: ['devoirs', 'dragon', 'rire', 'noir'] };   // une partie = la ville, 3 mondes qui changent à chaque fois, puis mamie
+// danses lancées par le chat : tout le monde s'arrête et danse, puis chaque danse se recharge
+export const DANSES = { duree: 6, recharge: 15, pause: 8, mots: { allo: /\bal+o+\W*d+ou+d+ou+/, soleil: /\bsoleil\b/ } };
 REGLES.arrivee = REGLES.monde * REGLES.nbMondes;
 export const CADEAUX = [   // du plus cher au moins cher : un cadeau inconnu prend l'effet du palier juste en dessous
   { pieces: 1000, cle: 'papa' }, { pieces: 30, cle: 'nom' }, { pieces: 10, cle: 'coureur' }, { pieces: 5, cle: 'turbo' }, { pieces: 1, cle: 'echappe' }];
@@ -10,16 +12,16 @@ export const MOTS = { ville: ['cours'], devoirs: ['fait'], dragon: ['energie'], 
 export const SURPRISES = [['mere', 42], ['copain', 18], ['geant', 14], ['ressort', 13], ['pluie', 13]];
 const simple = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 export class Partie {
-  constructor(signal = () => {}, alea = Math.random, record = 0, victoires = 0) { this.signal = signal; this.alea = alea; this.record = record; this.victoires = victoires; this.scores = new Map(); this.niveau = 1; this.abonnes = 0; this.parties = 0; this.nouvelle(); }
+  constructor(signal = () => {}, alea = Math.random, record = 0, victoires = 0) { this.signal = signal; this.alea = alea; this.record = record; this.victoires = victoires; this.scores = new Map(); this.niveau = 1; this.abonnes = 0; this.parties = 0; this.danse = null; this.recharge = { allo: 0, soleil: 0 }; this.nouvelle(); }
   nouvelle() { const M = REGLES.milieu; this.ordre = ['ville', ...[0, 1, 2].map(i => M[(this.parties + i) % M.length]), 'mamie']; this.parties++; this.vies = REGLES.vies; this.t = 0; this.pardon = this.dit = -99; this.elan = 0.6; this.scores.clear(); this.recordBattu = false; this.repartir(0); this.signal('debut'); }
-  repartir(distance) { this.phase = 'course'; this.avance = REGLES.depart; this.distance = distance; this.turbo = this.fonce = this.papa = this.geant = this.pluie = this.fete = 0; this.meres = []; this.prochaineRuee = 26; this.monde = this.mondeA(distance); this.monstre = null; this.prochainMonstre = 6; this.nouvellePorte(distance + REGLES.premierePorte); }
+  repartir(distance) { this.phase = 'course'; this.danse = null; this.avance = REGLES.depart; this.distance = distance; this.turbo = this.fonce = this.papa = this.geant = this.pluie = this.fete = 0; this.meres = []; this.prochaineRuee = 26; this.monde = this.mondeA(distance); this.monstre = null; this.prochainMonstre = 6; this.nouvellePorte(distance + REGLES.premierePorte); }
   nouvellePorte(pos) { if (Math.floor(pos / REGLES.monde) !== Math.floor((pos - REGLES.porte) / REGLES.monde)) pos = Math.floor(pos / REGLES.monde) * REGLES.monde + REGLES.premierePorte; this.porte = { pos, votes: new Map(), piege: this.alea() < 0.5 ? 1 : 2, choix: 0, ouverte: false }; }
   numero(d) { return Math.max(0, Math.min(REGLES.nbMondes - 1, Math.floor(d / REGLES.monde))); }
   mondeA(d) { return this.ordre[this.numero(d)]; }
   compte(n) { let k = 0; for (const v of this.porte.votes.values()) if (v === n) k++; return k; }
   gagner(m) { this.avance = Math.min(REGLES.max, this.avance + m); }
   get intouchable() { return this.geant > 0 || this.fete > 0; }
-  get vitesse() { return this.phase !== 'course' ? 0 : 6.6 + Math.min(2.4, this.elan * 0.7) + (this.turbo > 0 ? 3.2 : 0) + (this.papa > 0 || this.fete > 0 ? 3 : 0); }
+  get vitesse() { return this.phase !== 'course' || this.danse ? 0 : 6.6 + Math.min(2.4, this.elan * 0.7) + (this.turbo > 0 ? 3.2 : 0) + (this.papa > 0 || this.fete > 0 ? 3 : 0); }
   surprise() { const L = SURPRISES.filter(([k]) => k !== 'mere' || this.meres.length < 4), tot = L.reduce((a, l) => a + l[1], 0); let x = this.alea() * tot; for (const [k, p] of L) if ((x -= p) < 0) return k; return 'copain'; }
   recevoir(e) {
     const nom = String(e.nom || 'Quelqu’un').slice(0, 22);
@@ -30,6 +32,7 @@ export class Partie {
     if (e.type === 'partage') { this.gagner(6); this.signal('partage', { nom }); }
     if (e.type === 'like') { const n = Math.min(50, e.nombre || 1), g = 0.34 * n / (1 + this.elan * 0.45); this.gagner(g); this.brut = (this.brut || 0) + g; this.scores.set(nom, (this.scores.get(nom) || 0) + n); this.signal('like', { nom, g }); }
     if (e.type === 'chat') { const t = simple(e.texte);
+      if (!this.danse) for (const k in DANSES.mots) if (this.recharge[k] <= 0 && DANSES.mots[k].test(t)) { this.danse = { cle: k, reste: DANSES.duree }; this.signal('danse', { nom, cle: k }); break; }
       if ((t === '1' || t === '2') && this.porte.ouverte) { this.porte.votes.set(nom, +t); this.signal('vote', { nom, n: +t }); }
       if (t.includes('pardon') && this.t - this.pardon > 12) { this.pardon = this.t; this.gagner(4); this.signal('pardon', { nom }); }
       if (t.split(/[^a-z0-9]+/).some(m => MOTS[this.monde].includes(m))) {
@@ -40,7 +43,8 @@ export class Partie {
       this.scores.set(nom, (this.scores.get(nom) || 0) + (e.pieces || 1) * 5 * n); this.signal('cadeau', { nom, cle: c.cle, mere }); }
   }
   pas(dt) {
-    this.t += dt;
+    this.t += dt; for (const k in this.recharge) this.recharge[k] = Math.max(0, this.recharge[k] - dt);
+    if (this.danse && this.phase === 'course') { this.brut = 0; const f = this.danse; f.reste -= dt; if (f.reste <= 0) { this.danse = null; for (const k in this.recharge) this.recharge[k] = Math.max(this.recharge[k], k === f.cle ? DANSES.recharge : DANSES.pause); this.signal('finDanse'); } return; }   // la poursuite est en pause
     if (this.phase === 'attrape') { this.pause -= dt; if (this.pause <= 0) { if (this.vies > 0) { this.repartir(this.numero(this.distance) * REGLES.monde); this.signal('reprise', { vies: this.vies }); } else this.nouvelle(); } return; }
     if (this.phase === 'gagne') { this.pause -= dt; if (this.pause <= 0) { this.niveau++; this.nouvelle(); } return; }
     const inst = (this.brut || 0) / dt; this.brut = 0; this.elan += (inst - this.elan) * Math.min(1, dt / 7);   // énergie moyenne du chat (m/s)
