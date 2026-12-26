@@ -9,6 +9,7 @@ import { canvasTex } from './dessin.js';
 import * as Musiques from './musiques.js';
 import { FauxChat } from './faux-chat.js';
 import { VraiChat } from './vrai-chat.js';
+import { NinjaChat } from './ninja-chat.js';
 
 const $ = (q) => document.querySelector(q), scene_ = $('#scene'), cv = $('#toile'), mix = (a, b, k) => a + (b - a) * k, doux = (dt, v) => 1 - Math.exp(-dt * v), borne = (x, a, b) => Math.max(a, Math.min(b, x));
 let record = 0, victoires = 0; try { record = +localStorage.getItem('kfm-record') || 0; victoires = +localStorage.getItem('kfm-victoires') || 0; } catch {}
@@ -163,20 +164,29 @@ $('#tester').onclick = lancer; const INTRO = 'Teste avec un public simulé, ou c
 
 // ---------- le vrai live : le public simulé s'arrête, le chat TikTok commande
 let endirect = false; const formulaire = (ouvert, phrase) => { $('#reglage').hidden = !ouvert; $('#go').hidden = ouvert; $('#charge').textContent = phrase; };
-const vrai = new VraiChat((e) => partie.recevoir(e), (code, phrase) => { const n = $('#etat'); n.textContent = phrase; n.hidden = false; clearTimeout(vrai.cache); if (code === 'direct') vrai.cache = setTimeout(() => { n.hidden = true; }, 4000); if (code === 'refus') { n.hidden = true; endirect = joue = false; scene_.classList.remove('endirect'); scene_.classList.add('avant'); $('#accueil').hidden = false; formulaire(true, phrase); } });
+const surEtat = (code, phrase) => { const n = $('#etat'); n.textContent = phrase; n.hidden = false; clearTimeout(surEtat.cache); if (code === 'direct') surEtat.cache = setTimeout(() => { n.hidden = true; }, 5000); if (code === 'refus') { n.hidden = true; endirect = joue = false; scene_.classList.remove('endirect'); scene_.classList.add('avant'); $('#accueil').hidden = false; formulaire(true, phrase); } };
+const auJeu = (e) => partie.recevoir(e), euler = new VraiChat(auJeu, surEtat), ninja = new NinjaChat(auJeu, surEtat); let vrai = euler;
+const mode = () => $('#modes input:checked').value, montrerMode = () => { const n = mode() === 'ninja'; $('#parNinja').hidden = !n; $('#parEuler').hidden = n; }; $('#modes').onchange = montrerMode;
 let bloque = false; addEventListener('securitypolicyviolation', (e) => { if (e.blockedURI.startsWith('ws')) bloque = true; });
-$('#direct').onclick = async () => { try { const w = new WebSocket(window.SERVEUR_TEST || 'wss://ws.eulerstream.com'); await new Promise(r => setTimeout(r, 500)); w.close(); } catch { bloque = true; } if (bloque) return formulaire(false, 'Cette page de test ne peut pas joindre TikTok. Le direct marchera sur l’adresse définitive du jeu.'); try { $('#pseudo').value = localStorage.getItem('kfm-pseudo') || ''; $('#cle').value = localStorage.getItem('kfm-cle') || ''; } catch {} formulaire(true, 'Le jeu va lire le chat de ton live.'); };
+$('#direct').onclick = async () => { try { const w = new WebSocket(window.SERVEUR_TEST || 'wss://ws.eulerstream.com'); await new Promise(r => setTimeout(r, 500)); w.close(); } catch { bloque = true; } if (bloque) return formulaire(false, 'Cette page de test ne peut pas joindre TikTok. Le direct marchera sur l’adresse définitive du jeu.'); try { $('#pseudo').value = localStorage.getItem('kfm-pseudo') || ''; $('#cle').value = localStorage.getItem('kfm-cle') || ''; $('#session').value = localStorage.getItem('kfm-ninja') || ''; if (localStorage.getItem('kfm-mode') === 'ninja') $('#modes [value=ninja]').checked = true; montrerMode(); } catch {} formulaire(true, 'Le jeu va lire le chat de ton live.'); };
 // sons choisis pour les danses : gardés sur le téléphone, remis à chaque ouverture
-const NOMS = { allo: 'Allô doudou', soleil: 'Danse du soleil' }; for (const cle in NOMS) { const e = $('#son-' + cle), dit = (t) => { e.previousElementSibling.textContent = NOMS[cle] + ' : ' + t; }; dit('musique du jeu');
-  Musiques.lire(cle).then(s => { if (s?.tampon) { Son.sonPerso(cle, s.tampon); dit(s.nom); } });
-  e.onchange = async () => { const f = e.files[0]; if (!f) return; dit('lecture du son'); try { const t = await f.arrayBuffer(); await new OfflineAudioContext(1, 1, 44100).decodeAudioData(t.slice(0)); await Son.sonPerso(cle, t.slice(0)); await Musiques.garder(cle, f.name, t); dit(f.name); } catch { dit('ce fichier ne se lit pas, essaie un MP3'); } e.value = ''; }; }
-$('#sansSon').onclick = () => { for (const cle in NOMS) { Musiques.oublier(cle); Son.sonPerso(cle, null); $('#son-' + cle).previousElementSibling.textContent = NOMS[cle] + ' : musique du jeu'; } };
+const NOMS = { allo: 'Allô doudou', soleil: 'Danse du soleil' }, ditSon = (cle, t) => { $('#son-' + cle).previousElementSibling.textContent = NOMS[cle] + ' : ' + t; };
+async function prendreSon(cle, f) { ditSon(cle, 'lecture du son'); try { const t = await f.arrayBuffer(); await new OfflineAudioContext(1, 1, 44100).decodeAudioData(t.slice(0)); await Son.sonPerso(cle, t.slice(0)); ditSon(cle, f.name); await Musiques.garder(cle, f.name, t).catch(() => ditSon(cle, f.name + ' (à remettre la prochaine fois)')); } catch { ditSon(cle, 'ce fichier ne se lit pas, essaie un MP3'); } }
+// plusieurs fichiers d'un coup : le nom dit à quelle danse va le son, sinon dans l'ordre
+function rangerSons(liste) { const reste = [], pris = {}; for (const f of liste) { const n = f.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), c = /allo|doudou/.test(n) ? 'allo' : /soleil|gesi/.test(n) ? 'soleil' : ''; if (c && !pris[c]) pris[c] = f; else reste.push(f); } for (const c in NOMS) pris[c] ||= reste.shift(); return Promise.all(Object.keys(NOMS).filter(c => pris[c]).map(c => prendreSon(c, pris[c]))); }
+for (const cle in NOMS) { ditSon(cle, 'musique du jeu'); Musiques.lire(cle).then(s => { if (s?.tampon) { Son.sonPerso(cle, s.tampon); ditSon(cle, s.nom); } }); $('#son-' + cle).onchange = async (ev) => { const e = ev.target, f = e.files[0]; if (f) await prendreSon(cle, f); e.value = ''; }; }
+$('#son-tout').onchange = async (ev) => { const e = ev.target; await rangerSons([...e.files]); e.value = ''; };
+{ const a = $('#accueil'); a.addEventListener('dragover', (e) => { e.preventDefault(); a.classList.add('glisse'); }); a.addEventListener('dragleave', () => a.classList.remove('glisse')); a.addEventListener('drop', (e) => { e.preventDefault(); a.classList.remove('glisse'); $('#sons').open = true; rangerSons([...e.dataTransfer.files]); }); }
+$('#sansSon').onclick = () => { for (const cle in NOMS) { Musiques.oublier(cle); Son.sonPerso(cle, null); ditSon(cle, 'musique du jeu'); } };
 $('#retour').onclick = () => formulaire(false, INTRO);
-$('#reglage').onsubmit = (ev) => { ev.preventDefault(); const p = VraiChat.pseudo($('#pseudo').value), c = $('#cle').value.trim(); if (!p || !c) return formulaire(true, 'Il manque le pseudo ou la clé.'); try { localStorage.setItem('kfm-pseudo', p); localStorage.setItem('kfm-cle', c); } catch {} endirect = true; chat.i = 0; scene_.classList.add('endirect'); lancer(); vrai.connecter(p, c, window.SERVEUR_TEST); };
+$('#reglage').onsubmit = (ev) => { ev.preventDefault(); const m = mode(), g = (k, v) => { try { localStorage.setItem(k, v); } catch {} }; let aller;
+  if (m === 'ninja') { const n = NinjaChat.session($('#session').value); if (!n) return formulaire(true, 'Ce numéro de session n’est pas bon. Recopie-le depuis l’extension.'); g('kfm-ninja', n); aller = () => ninja.connecter(n, window.SERVEUR_NINJA); }
+  else { const p = VraiChat.pseudo($('#pseudo').value), c = $('#cle').value.trim(); if (!p || !c) return formulaire(true, 'Il manque le pseudo ou la clé.'); g('kfm-pseudo', p); g('kfm-cle', c); aller = () => euler.connecter(p, c, window.SERVEUR_TEST); }
+  g('kfm-mode', m); euler.fermer(); ninja.fermer(); vrai = m === 'ninja' ? ninja : euler; endirect = true; chat.i = 0; scene_.classList.add('endirect'); lancer(); aller(); };
 addEventListener('visibilitychange', () => { if (!document.hidden) { vrai.reprendre(); if (joue) try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} } });
 
 // ---------- boucle, avec qualité qui s'adapte au téléphone
 let avant = 0, nb = 0, som = 0, lent = 0, ombres = true; const manuel = location.hash === '#pas';
 function boucle(t) { requestAnimationFrame(boucle); const dt = Math.min(0.05, (t - avant) / 1000 || 0.016), vrai = t - avant; avant = t; image(dt); if (vrai < 500) { nb++; som += vrai; } if (som > 1500) { const f = nb / som * 1000; nb = som = 0; $('#fps').textContent = `${Math.round(f)} images/s\nqualité ${ombres ? (dpr > 1.5 ? 'haute' : 'moyenne') : 'légère'}`; if (f < 42) { if (++lent >= 2) { lent = 0; if (dpr > 1.05) { dpr = Math.max(1, dpr - 0.35); taille(); } else if (ombres) { ombres = false; soleil.castShadow = false; } } } else lent = 0; } }
 taille(); addEventListener('visibilitychange', () => { avant = performance.now(); }); if (manuel) image(0.016); else requestAnimationFrame(boucle);
-window.jeu = { K, M, vrai, partie, image, lancer, chat, R, S, cam, MONDES, amis, vue: (v) => { vue = v; }, recevoir: (e) => { ligne(e); partie.recevoir(e); } };
+window.jeu = { K, M, get vrai() { return vrai; }, partie, image, lancer, chat, R, S, cam, MONDES, amis, vue: (v) => { vue = v; }, recevoir: (e) => { ligne(e); partie.recevoir(e); } };
