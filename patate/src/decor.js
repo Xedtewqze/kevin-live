@@ -38,8 +38,8 @@ export function spatules() {
   return COULEURS.map((c, i) => {
     const [x, z] = CENTRES[i], cote = Math.sign(x), g = new THREE.Group(); g.position.set(cote * BORD, HAUT, z); const mat = new THREE.MeshStandardMaterial({ color: c.hex, roughness: 0.34, metalness: 0.05, emissive: c.hex, emissiveIntensity: 0.05 }), m = new THREE.Mesh(G, mat), l = new THREE.Mesh(L, acier); m.position.x = l.position.x = x - cote * BORD; m.castShadow = m.receiveShadow = l.castShadow = l.receiveShadow = true; g.add(m, l);
     const k = new Bati(i + 3); k.cy(0.17, 1.9, '#e6ebef', cote * 0.75, -0.02, 0, 0, Math.PI / 2, 'metal'); k.ra(2.6, 0.42, 0.62, c.hex, cote * 2.9, 0, 0, 0, 0.18, 'brillant'); for (const q of [2.1, 2.9, 3.7]) k.cy(0.09, 0.46, '#e6ebef', cote * q, 0, 0, 0, 0, 'metal'); k.ra(0.5, 0.36, 1.5, '#e6ebef', cote * -0.12, -0.05, 0, 0, 0.1, 'metal'); for (const q of [-0.5, 0, 0.5]) k.cy(0.09, 0.4, '#aab4bd', cote * -0.12, -0.02, q, 0, 0, 'metal'); for (const { geometry, lot } of k.fin()) { const e = new THREE.Mesh(geometry, MAT[lot]); e.castShadow = true; g.add(e); }
-    const tx = toile(768, 176, () => {}), p = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 0.985), new THREE.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false })); p.position.set(x - cote * BORD, -0.02, FOND / 2 + 0.42); p.rotation.x = -0.8; g.add(p);
-    const S = { g, mat, cote, angle: 0, tombe: -1, tremble: 0, allume: 0, tx, couleur: c, texte: null }; ecrire(S, i, c.nom, 0, 0); return S;
+    const tx = toile(768, 176, () => {}), p = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 0.985), new THREE.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false, depthTest: false })); p.position.set(x - cote * BORD, -0.02, FOND / 2 + 0.42); p.rotation.x = -0.8; p.renderOrder = 1e6; g.add(p);   // toujours lisible, même derrière une toque
+    const S = { g, mat, cote, panneau: p, angle: 0, tombe: -1, tremble: 0, allume: 0, tx, couleur: c, texte: null }; ecrire(S, i, c.nom, 0, 0); return S;
   });
 }
 export function ecrire(S, i, t, n, votes, quiz) {   // le panneau devant la spatule : numéro, couleur (ou réponse du quiz), nombre de patates et de votes
@@ -84,4 +84,17 @@ export function cuisine() {
   // carrelage du mur, un carreau à la fois
   const tg = new RoundedBoxGeometry(1.14, 0.56, 0.16, 1, 0.05), T = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ roughness: 0.2, envMapIntensity: 0.9 }), 19 * 20), M = new THREE.Matrix4(), C = new THREE.Color(); let n = 0; for (let y = 0; y < 20; y++) for (let x = 0; x < 19; x++) { M.makeTranslation(-10.8 + x * 1.2 + (y % 2) * 0.6, 0.9 + y * 0.62, -13.35); T.setMatrixAt(n, M); C.set(y < 5 ? '#1f8a86' : '#f3ead8').offsetHSL(0, 0, (r() - 0.5) * 0.07); T.setColorAt(n++, C); } T.receiveShadow = true; G.add(T);
   const joint = new THREE.Mesh(new THREE.PlaneGeometry(30, 16), new THREE.MeshStandardMaterial({ color: '#a99c86', roughness: 1 })); joint.position.set(0, 6, -13.42); G.add(joint); return G;
+}
+// ---------- le trône de frites : colonne dorée qui sort de l'huile, au fond, au milieu
+export const TRONE = [0, 3.35, -5.05];   // là où le roi s'assoit
+export function trone() {
+  const G = new THREE.Group(), k = new Bati(31), or = '#ffc526', rouge = '#c3141f', z = -5.05;
+  k.cy(0.95, 5.2, or, 0, 0.2, z, 0, 0, 'metal'); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; k.cy(0.09, 5, '#ffe9a0', Math.cos(a) * 0.96, 0.2, z + Math.sin(a) * 0.96, 0, 0, 'metal'); } k.cy(1.55, 0.26, or, 0, 2.62, z, 0, 0, 'metal'); k.cy(1.36, 0.3, '#fff6e6', 0, 2.82, z, 0, 0, 'brillant'); k.cy(1.22, 0.12, rouge, 0, 3, z);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; k.bo(0.1, i % 2 ? '#ff4040' : '#4ab8ff', Math.cos(a) * 1.55, 2.62, z + Math.sin(a) * 1.55, 1, 'brillant', true); }
+  k.ra(1.75, 0.34, 1.35, rouge, 0, 3.18, z, 0, 0.14); for (const c of [-1, 1]) { k.ra(0.3, 0.85, 1.4, or, c * 1.02, 3.5, z, 0, 0.12, 'metal'); k.ra(0.36, 0.16, 1.5, rouge, c * 1.02, 3.98, z, 0, 0.07); k.bo(0.24, or, c * 1.02, 4.06, z + 0.75, 1, 'metal', true); }
+  // dossier : un grand cornet rouge et blanc, et des frites géantes en éventail
+  for (let i = 0; i < 7; i++) k.ra(0.31, 1.75, 0.3, i % 2 ? '#fff6e6' : '#e8332c', -0.93 + i * 0.31, 4.1, z - 0.72, 0, 0.05, 'brillant'); k.ra(2.4, 0.2, 0.42, or, 0, 5, z - 0.72, 0, 0.08, 'metal');
+  for (let i = 0; i < 9; i++) { const c = i - 4, h = 2.15 - Math.abs(c) * 0.2; k.dans(c * 0.235, 4.75, z - 0.74 - (i % 2) * 0.16, 0, () => k.geo(new RoundedBoxGeometry(0.27, h, 0.27, 2, 0.05), ['#ffd257', '#ffdf7e', '#f8bd3c'][i % 3], c * 0.16, h / 2, 0, 0, 0, -c * 0.085)); }
+  for (const c of [-1, 1]) { k.cy(0.16, 1.7, or, c * 1.24, 4.3, z - 0.72, 0, 0, 'metal'); k.bo(0.27, '#ff3b30', c * 1.24, 5.3, z - 0.72, 1, 'brillant', true); }
+  for (const { geometry, lot } of k.fin()) { const m = new THREE.Mesh(geometry, MAT[lot]); m.castShadow = m.receiveShadow = true; G.add(m); } G.position.y = -8.4; G.visible = false; return G;
 }
