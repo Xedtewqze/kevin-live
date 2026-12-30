@@ -2,6 +2,7 @@
 //  - q : « question|bonne réponse|fausse|fausse|fausse »
 //  - t : [modèle, « clé=réponse, clé=réponse… »] ; les fausses réponses sont tirées parmi les autres réponses du même tableau
 // Pas de réponse « 1 » à « 4 » (confusion avec les numéros des spatules), réponses courtes (deux lignes de 14 lettres au plus).
+import { PLUS } from './themes-plus.js'; import { OQDB } from './themes-oqdb.js';
 export const THEMES = {
   foot: { nom: 'FOOT', mots: /foot|ballon|soccer/, t: [
     ['Dans quel pays joue ce club : # ?', 'le Real Madrid=Espagne, la Juventus=Italie, le Bayern=Allemagne, Liverpool=Angleterre, Benfica=Portugal, l’Ajax=Pays-Bas, l’OM=France, le Celtic=Écosse, Galatasaray=Turquie, Boca Juniors=Argentine, Flamengo=Brésil, Anderlecht=Belgique, Dortmund=Allemagne, le FC Porto=Portugal, l’Olympiakos=Grèce, le Wydad=Maroc, Al Ahly (Le Caire)=Égypte, River Plate=Argentine, Fenerbahçe=Turquie, le PSV Eindhoven=Pays-Bas, Naples=Italie, Arsenal=Angleterre, le FC Séville=Espagne, Santos=Brésil'],
@@ -102,10 +103,13 @@ export const THEMES = {
   ], q: ['Combien de couleurs dans l’arc-en-ciel ?|7|5|6|9', 'Combien de minutes dans deux heures ?|120|100|90|200', 'Combien de secondes dans une minute et demie ?|90|60|80|100', 'Combien de jours dans une année bissextile ?|366|365|364|360', 'Quel mois n’a que 28 ou 29 jours ?|Février|Avril|Juin|Janvier', 'Le premier mois de l’année ?|Janvier|Mars|Décembre|Septembre', 'La saison après l’hiver ?|Le printemps|L’été|L’automne|La rentrée', 'Dans quel musée est la Joconde ?|Le Louvre|Orsay|Le Prado|Versailles', 'Combien de départements a la France ?|101|95|89|120', 'La devise de la France commence par…|Liberté|Égalité|Fraternité|Honneur', 'L’hymne de la France ?|La Marseillaise|La Parisienne|Douce France|La Bohème', 'Un siècle, ça fait…|100 ans|10 ans|50 ans|1000 ans', 'Un millénaire, ça fait…|1000 ans|100 ans|500 ans|10 ans', 'Une douzaine d’œufs, c’est…|12|10|6|20', 'Combien de faces a un dé classique ?|6|5|8|12', 'Combien de côtés a un hexagone ?|6|5|7|8', 'Combien de côtés a un octogone ?|8|6|7|10', 'Combien de grammes dans un kilo ?|1000|100|500|10 000', 'Combien de cartes dans un jeu complet, sans joker ?|52|32|54|48', 'Le métal liquide du vieux thermomètre ?|Mercure|Plomb|Fer|Argent', 'Le numéro des pompiers en France ?|18|15|17|13', 'Le numéro du SAMU en France ?|15|17|18|19', 'À quel âge peut-on voter en France ?|18 ans|16 ans|17 ans|21 ans', 'Le jour après mercredi ?|Jeudi|Vendredi|Mardi|Samedi', 'La langue la plus parlée comme langue maternelle ?|Mandarin|Français|Anglais|Italien', 'Où habite le président français ?|L’Élysée|Matignon|Le Louvre|Versailles', 'Le nom de la monnaie en France avant l’euro ?|Le franc|Le mark|La livre|La peseta', 'Le signe du zodiaque avec deux poissons ?|Poissons|Verseau|Cancer|Lion', 'Combien de signes du zodiaque ?|12|10|9|7', 'Bleu + jaune, ça donne…|Du vert|Du violet|De l’orange|Du rose'] },
 };
 const propre = (x) => x.replace(/ +$/, '').trim();
+// Les thèmes ajoutés rejoignent ceux d'ici, chacun avec ses questions d'OpenQuizzDB s'il en a
+export const DEBUT = Object.keys(THEMES);   // les 17 thèmes de départ, plus fréquents dans une manche ordinaire
+for (const [c, p] of Object.entries(PLUS)) THEMES[c] = { nom: p.nom, mots: p.mots, t: [...(p.de || []).map(([a, i]) => THEMES[a].t[i]), ...(p.t || [])], q: [...(p.q || []), ...(OQDB[c] || [])], repris: !p.t && !p.q && !OQDB[c] };
 // Prépare un thème : liste de [question, bonne réponse, fausses réponses possibles]
 export function paquet(cle) {
   const T = THEMES[cle], L = (T.q || []).map(x => { const [q, ...r] = x.split('|'); return [propre(q), r[0], r.slice(1)]; });
   for (const [m, d] of T.t || []) { const P = d.split(/, (?=[^=]+=)/).map(x => { const i = x.lastIndexOf('='); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }), R = [...new Set(P.map(p => p[1]))]; for (const [k, r] of P) L.push([m.replace('#', k), r, R.filter(x => x !== r)]); }
   return L;
 }
-export const CLES = Object.keys(THEMES), BANQUE = Object.fromEntries(CLES.map(c => [c, paquet(c)])), TOTAL = CLES.reduce((n, c) => n + BANQUE[c].length, 0);
+export const CLES = Object.keys(THEMES), BANQUE = Object.fromEntries(CLES.map(c => [c, paquet(c)])), TOTAL = CLES.reduce((n, c) => n + (THEMES[c].repris ? 0 : BANQUE[c].length), 0);
