@@ -17,7 +17,7 @@ export function lire(texte, reponses) {
 }
 export class Partie {
   constructor(ev = () => {}, { hasard = Math.random, stock = {} } = {}) {
-    this.ev = ev; this.r = hasard; this.stock = stock; this.joueurs = new Map(); this.partie = 0; this.jauge = 0; this.but = JAUGE; this.tJauge = 0; this.temps = 0; this.nRobot = 0; this.paquet = []; this.reine = null; this.votes = [0, 0, 0, 0]; this.manche = 0; this.type = 'une'; this.quiz = null; this.tombent = []; this.salon();
+    this.ev = ev; this.r = hasard; this.stock = stock; this.joueurs = new Map(); this.partie = 0; this.jauge = 0; this.but = JAUGE; this.tJauge = 0; this.tBaisse = 90; this.temps = 0; this.nRobot = 0; this.paquet = []; this.reine = null; this.votes = [0, 0, 0, 0]; this.manche = 0; this.type = 'une'; this.quiz = null; this.tombent = []; this.salon();
   }
   tous() { return [...this.joueurs.values()]; } get vivants() { return this.tous().filter(j => j.vivant); } get vrais() { return this.tous().filter(j => !j.robot); }
   get finale() { return this.partie % FINALE === 0; } get avantFinale() { return (FINALE - this.partie % FINALE) % FINALE; } get subite() { return this.enJeu && this.manche > SUBITE; } get enJeu() { return ['choix', 'suspense', 'chute'].includes(this.phase); }
@@ -60,7 +60,7 @@ export class Partie {
   }
   fin(gagnants) { this.phase = 'fin'; this.reste = T.fin; this.gagnants = gagnants; const seul = gagnants.length === 1; for (const j of gagnants) { if (!j.robot) { j.gains++; this.gagner(j, seul ? 100 : 40); } } const encore = seul && this.reine === gagnants[0].id; this.reine = seul ? gagnants[0].id : null; this.ev('fin', { gagnants, encore }); }
   pas(dt) {
-    this.temps += dt; this.tJauge += dt; this.reste -= dt; if (this.phase === 'choix') for (const j of this.joueurs.values()) if (j.robot && j.vivant && j.prevu >= 0 && this.reste < j.prevu) { j.prevu = -1; const z = this.quiz && this.r() < 0.5 ? this.quiz.bonne : this.de(4); this.bouger(j, z); }
+    this.temps += dt; this.tJauge += dt; if (this.tJauge > this.tBaisse) { this.tBaisse += 20; this.but = Math.min(this.but, Math.round(Math.max(80, this.jauge + 25, this.but * 0.6))); } this.reste -= dt; if (this.phase === 'choix') for (const j of this.joueurs.values()) if (j.robot && j.vivant && j.prevu >= 0 && this.reste < j.prevu) { j.prevu = -1; const z = this.quiz && this.r() < 0.5 ? this.quiz.bonne : this.de(4); this.bouger(j, z); }
     if (this.reste > 0) return; if (this.phase === 'salon') return this.choix(); if (this.phase === 'choix') return this.suspense(); if (this.phase === 'suspense') return this.chute(); if (this.phase === 'fin') return this.salon();
     const v = this.vivants; if (v.length > 1) return this.choix(); this.fin(v.length ? v : this.derniers);
   }
@@ -81,7 +81,7 @@ export class Partie {
   retour(par) { const F = this.vrais.filter(j => !j.vivant); if (this.phase === 'choix' && !this.deja && !this.subite && F.length) { this.deja = true; for (const j of F) this.revivre(j); this.ev('retour', { par, nombre: F.length }); } else { for (const j of this.vrais) j.bouclier = true; this.ev('boucliers', { par }); } }
   like(e) {
     const n = Math.max(1, Math.min(200, e.nombre || 1)), j = this.joueurs.get(simple(e.nom)); if (j) { j.vu = this.temps; if (j.vivant) j.dort = 0; j.likes += n; if (j.likes >= LIKES_BOUCLIER) { j.likes %= LIKES_BOUCLIER; if (!j.bouclier) { j.bouclier = true; this.ev('bouclier', { j }); } } }
-    this.jauge += n; this.ev('like', { j, n }); if (this.jauge >= this.but) { this.jauge = 0; this.but = Math.round(Math.max(80, Math.min(6000, this.but * (this.tJauge < 60 ? 1.6 : this.tJauge > 180 ? 0.8 : 1.1)))); this.tJauge = 0; this.retour(null); }
+    this.jauge += n; this.ev('like', { j, n }); if (this.jauge >= this.but) { this.jauge = 0; this.but = Math.round(Math.max(80, Math.min(6000, this.but * (this.tJauge < 60 ? 1.6 : this.tJauge > 180 ? 0.8 : 1.1)))); this.tJauge = 0; this.tBaisse = 90; this.retour(null); }
   }
   classement(n = 3) { return this.vrais.filter(j => j.pts > 0).sort((a, b) => b.pts - a.pts).slice(0, n); }
 }
