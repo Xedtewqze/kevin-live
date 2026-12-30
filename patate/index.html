@@ -41,6 +41,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #accueil #credit{font-size:.6em;opacity:.8}#accueil p.aide{font-size:.86em;font-weight:800;width:82%;line-height:1.35}
 button:focus-visible{outline:3px solid var(--jaune);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){#cri,#regle.vite{animation:none}}
+#accueil #nette.petite{color:#ffb3a8;font-weight:800}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -62,7 +63,7 @@ button:focus-visible{outline:3px solid var(--jaune);outline-offset:2px}
     <div id="go" hidden><button id="tester">Lancer le test</button><button id="direct" class="second">Connecter mon live</button></div>
     <form id="reglage" hidden><div id="modes" role="radiogroup" aria-label="Lire le chat avec"><label><input type="radio" name="mode" value="euler" checked><span>Euler Stream</span></label><label><input type="radio" name="mode" value="ninja"><span>Ninja</span></label></div>
       <div id="parEuler"><label for="pseudo">Ton pseudo TikTok</label><input id="pseudo" type="text" placeholder="@ton_pseudo" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"><label for="cle">Ta clé Euler Stream</label><input id="cle" type="password" autocomplete="off"><p>Gardée sur ce téléphone, envoyée seulement à Euler Stream.</p></div>
-      <div id="parNinja" hidden><label for="session">Ton numéro de session Ninja</label><input id="session" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"><p>Dans l’extension Social Stream Ninja. Majuscules et minuscules comptent. Ne le montre pas pendant le live.</p></div><button>C’est parti</button><button type="button" id="retour" class="second">Retour</button></form><small id="credit">Une partie des questions : OpenQuizzDB, Philippe Bresoux (openquizzdb.org), CC BY-SA 4.0, modifiées.</small></div>
+      <div id="parNinja" hidden><label for="session">Ton numéro de session Ninja</label><input id="session" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"><p>Dans l’extension Social Stream Ninja. Majuscules et minuscules comptent. Ne le montre pas pendant le live.</p></div><p id="nette"></p><button>C’est parti</button><button type="button" id="retour" class="second">Retour</button></form><small id="credit">Une partie des questions : OpenQuizzDB, Philippe Bresoux (openquizzdb.org), CC BY-SA 4.0, modifiées.</small></div>
   <div id="etat" role="status" hidden></div>
 </main>
 <script type="module" src="src/jeu.js"></script>
