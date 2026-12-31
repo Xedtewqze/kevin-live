@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Live HD</title><meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;height:100%;background:#14161c;color:#f2f3f7;font:16px/1.45 system-ui,sans-serif;overflow:hidden}
+body{display:flex;justify-content:center;gap:24px}
+#cadre{flex:none;align-self:center;background:#000;position:relative;isolation:isolate;overflow:hidden}
+#jeu{border:0;display:block;width:100%;height:100%}
+aside{width:380px;padding:10px 4px;overflow:auto;height:100%}
+h1{font-size:22px;margin:0 0 10px}label{display:block;margin:8px 0 3px;font-weight:600}
+input,select,button{font:inherit;width:100%;padding:7px 10px;border-radius:8px;border:1px solid #4a4f5e;background:#20232c;color:inherit}
+input[type=checkbox]{width:18px;height:18px;margin:0 8px 0 0;vertical-align:-3px}
+button{cursor:pointer;margin-top:9px;border:0;background:#343949}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7fb2ff;outline-offset:1px}
+#go{background:#e5324b;font-weight:700;font-size:18px}#go:disabled{opacity:.55;cursor:default}
+#info{margin:0 0 6px;padding:12px;border-radius:8px;background:#20232c;white-space:pre-line}#info.bon{background:#14432c}#info.mal{background:#5a1f28}
+small{color:#b4b9c8;display:block;margin-top:4px}
+@media (orientation:portrait){body{flex-direction:column;gap:0}aside{width:min(100%,560px);align-self:center;flex:1;height:auto;padding:12px 16px}}
+</style></head><body>
+<div id="cadre"><iframe id="jeu" title="Le jeu" allow="autoplay; fullscreen"></iframe></div>
+<aside><h1>Live HD</h1>
+<div id="info" role="status">Prépare d'abord le jeu, puis lance le live.</div>
+<label for="quel">Le jeu</label><select id="quel"><option value="https://xedtewqze.github.io/kevin-live/">Kevin fuit sa mère</option><option value="https://xedtewqze.github.io/kevin-live/patate/">Sauve ta patate</option></select>
+<label for="ou">Où envoyer le live</label><select id="ou"><option value="restream">Restream (TikTok et YouTube)</option><option value="tiktok">TikTok direct</option><option value="youtube">YouTube direct</option></select>
+<label for="url">Adresse du serveur</label><input id="url" autocomplete="off" spellcheck="false" placeholder="rtmp://…">
+<label for="cle">Clé de stream</label><input id="cle" type="password" autocomplete="off" spellcheck="false"><small id="aide"></small>
+<label><input type="checkbox" id="retenir">Retenir la clé sur ce Chromebook</label>
+<label for="qualite">Qualité</label><select id="qualite"><option value="max">Meilleure possible (automatique)</option><option value="720">720p (si ça saccade)</option></select>
+<button id="plein" type="button">Plein écran</button>
+<button id="go" type="button">Lancer le live</button>
+</aside>
+<script>
+const JETON = '__JETON__', $ = i => document.getElementById(i), attendre = ms => new Promise(r => setTimeout(r, ms));
+const SITES = { restream: ['rtmp://live.restream.io/live', 'Restream : « New Stream », puis « Encoder | RTMP ». Copie la clé ici.'], tiktok: ['', 'TikTok donne une adresse et une clé pour chaque live. Copie les deux.'], youtube: ['rtmps://a.rtmps.youtube.com/live2', 'YouTube Studio : « Passer en direct », puis « Clé de stream ».'] };
+const lire = k => { try { return localStorage.getItem('livehd-' + k) || ''; } catch { return ''; } }, ecrire = (k, v) => { try { v ? localStorage.setItem('livehd-' + k, v) : localStorage.removeItem('livehd-' + k); } catch {} };
+const dire = (t, c = '') => { if ($('info').textContent !== t) $('info').textContent = t; $('info').className = c; };
+const api = (u, o = {}) => fetch(u, { ...o, headers: { 'X-Jeton': JETON } });
+
+// le cadre fait toujours 9:16 pile ; Chrome le filme en double définition, donc 540 × 960 ici donne 1080 × 1920
+function cadrer() { if (enLive) return; const p = innerHeight > innerWidth, h = p ? innerHeight - 300 : innerHeight, l = p ? innerWidth : innerWidth - 420; const n = Math.max(20, Math.min(60, 2 * Math.floor(Math.min(h / 16, l / 9) / 2))); $('cadre').style.width = n * 9 + 'px'; $('cadre').style.height = n * 16 + 'px'; }
+function site() { const s = $('ou').value; $('url').value = lire('url-' + s) || SITES[s][0]; $('cle').value = lire('cle-' + s); $('retenir').checked = !!lire('cle-' + s); $('aide').textContent = SITES[s][1]; }
+let enLive = false, flux = null, audio = null, veille = null, enreg = null, session = null, envoi = Promise.resolve(), taille = '';
+$('quel').value = lire('jeu') || $('quel').value; if (!$('quel').value) $('quel').selectedIndex = 0; $('ou').value = lire('ou') || 'restream'; site();
+$('jeu').src = new URLSearchParams(location.search).get('jeu')?.match(/^http:\/\/localhost:\d+\/[\w./-]*$/)?.[0] || $('quel').value;
+$('quel').onchange = () => { ecrire('jeu', $('quel').value); $('jeu').src = $('quel').value; }; $('ou').onchange = () => { ecrire('ou', $('ou').value); site(); };
+$('plein').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+addEventListener('resize', cadrer); cadrer();
+
+async function filmer() {
+  if (!window.CropTarget) throw Error('Mets Chrome à jour, il est trop ancien.');
+  const f = await navigator.mediaDevices.getDisplayMedia({ video: { width: 3840, height: 3840, frameRate: 30 }, audio: true, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' });
+  const v = f.getVideoTracks()[0], stop = m => { f.getTracks().forEach(t => t.stop()); throw Error(m); };
+  try { await v.cropTo(await CropTarget.fromElement($('cadre'))); } catch { stop('Il faut choisir « Cet onglet ». Recommence.'); }
+  const max = $('qualite').value === '720' ? 720 : 1080;
+  await v.applyConstraints({ width: { ideal: max }, height: { ideal: max * 16 / 9 }, frameRate: 30 }).catch(() => {});
+  // rien ne part tant que l'image n'est pas bien coupée : la clé ne doit jamais passer à l'écran
+  const t = document.createElement('video'); t.muted = true; t.srcObject = new MediaStream([v]); await t.play(); let ok = 0;
+  for (let i = 0; i < 40 && ok < 3; i++) { await attendre(200); ok = Math.abs(t.videoWidth / t.videoHeight - 9 / 16) < 0.01 ? ok + 1 : 0; }
+  const l = t.videoWidth, h = t.videoHeight; t.srcObject = null; if (ok < 3) stop('Le cadrage n’a pas marché. Recharge la page et recommence.');
+  audio = new AudioContext(); const d = audio.createMediaStreamDestination(), rien = audio.createConstantSource(), z = audio.createGain(); z.gain.value = 0; rien.connect(z).connect(d); rien.start();
+  const son = f.getAudioTracks().length > 0; if (son) audio.createMediaStreamSource(new MediaStream(f.getAudioTracks())).connect(d);
+  v.addEventListener('ended', () => { if (enLive) arreter('Le partage a été coupé, donc le live est arrêté.', 'mal'); });
+  return { v, l, h, son, sortie: new MediaStream([v, ...d.stream.getAudioTracks()]), fermer: () => { f.getTracks().forEach(t => t.stop()); audio.close(); } };
+}
+const FORMATS = ['avc1.4d0028', 'avc1.640028', 'avc1.42e028', 'h264'].map(c => `video/x-matroska;codecs=${c},opus`);
+const debitDe = () => Math.round(Math.max(2.5e6, Math.min(6e6, flux.l * flux.h * 4.3)) / 1e5) * 1e5;
+async function ouvrir(debit, essai) {
+  const type = FORMATS.find(t => MediaRecorder.isTypeSupported(t)); if (!type) throw Error('Ce Chrome ne sait pas faire de vidéo H.264.');
+  const r = await api('/debut', { method: 'POST', body: JSON.stringify(essai ? { essai } : { url: $('url').value, cle: $('cle').value }) }), j = await r.json();
+  if (!r.ok) throw Error(j.erreur === 'cle' ? 'Colle ta clé de stream.' : j.erreur === 'adresse' ? 'L’adresse doit commencer par rtmp:// ou rtmps://' : 'Le moteur a refusé. Relance l’appli.');
+  const id = j.id; session = id; envoi = Promise.resolve();
+  const e = new MediaRecorder(flux.sortie, { mimeType: type, videoBitsPerSecond: debit, audioBitsPerSecond: 160000, videoBitrateMode: 'constant', videoKeyFrameIntervalDuration: 2000 });
+  e.ondataavailable = ({ data }) => { if (data.size) envoi = envoi.then(() => api('/morceau?id=' + id, { method: 'POST', body: data })).catch(() => {}); };
+  e.start(250); enreg = e;
+}
+async function fermer() { const e = enreg, id = session; enreg = session = null; if (e && e.state !== 'inactive') { await new Promise(r => { e.onstop = r; e.stop(); }); await Promise.race([envoi, attendre(3000)]); } if (id) return (await api('/fin?id=' + id, { method: 'POST' })).json(); }
+const etat = async () => (await api('/etat')).json();
+async function essayer() { await ouvrir(debitDe(), true); await attendre(2500); const a = await etat(), t = performance.now(); await attendre(4000); const b = await etat(), ips = (b.images - a.images) / (performance.now() - t) * 1000; await fermer(); return ips; }
+
+$('go').onclick = async () => {
+  if (enLive) return arreter('Live arrêté.');
+  if (!$('cle').value.trim() || !$('url').value.trim()) return dire('Colle d’abord l’adresse et la clé de stream.', 'mal');
+  const s = $('ou').value; ecrire('url-' + s, $('url').value.trim()); ecrire('cle-' + s, $('retenir').checked ? $('cle').value.trim() : '');
+  $('go').disabled = true; dire('Dans la fenêtre de Chrome, autorise le partage de cet onglet, avec le son.');
+  try {
+    flux = await filmer(); enLive = true; for (const i of ['quel', 'ou', 'url', 'cle', 'qualite', 'plein']) $(i).disabled = true;
+    dire('J’essaie la qualité sur ton Chromebook… (7 secondes)'); let ips = await essayer();
+    if (ips < 24 && flux.l > 720) { dire('Un peu lourd, j’essaie en 720p…'); await flux.v.applyConstraints({ width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: 30 }).catch(() => {}); flux.l = 720; flux.h = 1280; await attendre(800); ips = await essayer(); }
+    try { veille = await navigator.wakeLock.request('screen'); } catch {}
+    if (enLive) { $('go').disabled = false; $('go').textContent = 'Arrêter le live'; diffuser(ips); }
+  } catch (e) { if (flux === null && $('go').textContent !== 'Arrêter le live' && !enLive && $('info').className === 'mal') return; arreter(e.name === 'NotAllowedError' ? 'Tu as refusé le partage. Recommence et choisis « Autoriser ».' : e.message, 'mal'); }
+};
+async function diffuser(ips) {
+  let debit = debitDe(), rates = 0, reussi = false; const debut = Date.now(), moi = flux;
+  while (enLive && flux === moi) {
+    let raison = '', avant = null, plein = 0, muet = 0; dire('Connexion au site de live…');
+    try { await ouvrir(debit, false); } catch (e) { return arreter(e.message, 'mal'); }
+    while (enLive && flux === moi && !raison) {
+      await attendre(1000); if (!enLive || flux !== moi) return; let e; try { e = await etat(); muet = 0; } catch { if (++muet > 4) return arreter('Le moteur ne répond plus. Relance l’appli « Live HD ».', 'mal'); continue; }
+      if (e.fini || e.id !== session) { raison = 'coupure'; break; }
+      const t = performance.now(), n = avant ? (e.images - avant.i) / (t - avant.t) * 1000 : 0; if (!avant || t - avant.t > 4000) avant = { i: e.images, t }; else if (n) ips = n;
+      plein = e.attente > debit / 8 * 4 ? plein + 1 : 0; if (e.trop || plein > 6) { raison = 'lent'; break; }
+      if (e.connecte && e.images > 30) { reussi = true; if (e.images > 900) rates = 0; const s = Math.floor((Date.now() - debut) / 1000), f = await envoyees(); dire(`EN LIVE depuis ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}\nImage : ${f}, ${Math.round(ips)} images/s\nDébit : ${(debit / 1e6).toFixed(1)} Mb/s${moi.son ? '' : '\nAttention : le son n’est pas partagé.'}${ips < 22 ? (moi.l > 720 ? '\nÇa rame : arrête et choisis 720p.' : '\nÇa rame : ferme les autres onglets et applis.') : ''}`, moi.son && ips >= 22 ? 'bon' : ''); }
+    }
+    if (!enLive || flux !== moi) return; await fermer().catch(() => {}); if (!enLive || flux !== moi) return;
+    if (raison === 'lent') { if (debit <= 1.5e6) return arreter('Ta connexion est trop lente pour faire un live. Rapproche-toi de la box.', 'mal'); debit = Math.max(1.5e6, debit * 0.7); dire('Connexion trop lente : je baisse un peu le débit et je reprends.'); await attendre(1000); continue; }
+    if (++rates > (reussi ? 6 : 1)) return arreter(reussi ? 'Le live a été coupé et je n’arrive pas à reprendre. Vérifie internet et la clé.' : 'Le site refuse la connexion. Vérifie l’adresse et la clé : TikTok en donne une nouvelle à chaque live.', 'mal');
+    dire('Coupure : je reconnecte…'); await attendre(1500 * rates);
+  }
+}
+const envoyees = async () => { const s = flux.v.getSettings(); return `${s.width || flux.l} × ${s.height || flux.h}`; };
+async function arreter(mot, c) { const f = flux; enLive = false; flux = null; $('go').disabled = true; await fermer().catch(() => {}); f?.fermer(); veille?.release().catch(() => {}); veille = null; for (const i of ['quel', 'ou', 'url', 'cle', 'qualite', 'plein', 'go']) $(i).disabled = false; $('go').textContent = 'Lancer le live'; dire(mot, c); cadrer(); }
+addEventListener('beforeunload', e => { if (enLive) e.preventDefault(); });
+</script></body></html>
