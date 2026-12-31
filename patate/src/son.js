@@ -1,6 +1,6 @@
 // Son : musique et bruitages fabriqués en direct, plus les phrases du présentateur (voix/*.mp3).
 let A = null, M, V, S, bruit, coupe = false, file = [], parle = false, prochain = 0, pas = 0, mode = 'salon', tension = 0; const voix = {}, dernier = {}, frein = {};
-const PHRASES = ['debut', 'choix', 'chute', 'deux', 'seule', 'pleine', 'quiz', 'trois', 'gagne', 'egalite', 'prochaine', 'frites', 'dodo', 'abonne', 'cadeau', 'retour', 'tapote', 'finale', 'serie', 'seul', 'roi', 'ordre', 'revolution', 'contre', 'theme', 'vote', 'tempete', 'maitre'], FOND = 0.3;
+const PHRASES = ['debut', 'suivre', 'suivre2', 'choix', 'chute', 'deux', 'seule', 'pleine', 'quiz', 'trois', 'gagne', 'egalite', 'prochaine', 'frites', 'dodo', 'abonne', 'cadeau', 'retour', 'tapote', 'finale', 'serie', 'seul', 'roi', 'ordre', 'revolution', 'contre', 'theme', 'vote', 'tempete', 'maitre'], FOND = 0.3;
 export function demarrer() {
   if (A) { A.resume(); return; } try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   A = new (window.AudioContext || window.webkitAudioContext)(); S = A.createDynamicsCompressor(); S.threshold.value = -14; S.ratio.value = 5; S.connect(A.destination); M = A.createGain(); M.gain.value = coupe ? 0 : FOND; M.connect(S); V = A.createGain(); V.gain.value = 1.3; V.connect(S);

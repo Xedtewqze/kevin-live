@@ -1,6 +1,6 @@
 // Les règles du jeu, sans image ni son (testées par tests/regles.test.mjs).
 // Tout ce qui vient du live passe par recevoir({ type:'like'|'chat'|'cadeau'|'abonne'|'partage', nom, texte, pieces, nombre }).
-export const REGLES = { depart: 25, max: 60, monde: 336, porte: 168, premierePorte: 110, vote: 85, vies: 3, objectif: 5, nbMondes: 5, milieu: ['devoirs', 'dragon', 'rire', 'noir'] };   // une partie = la ville, 3 mondes qui changent à chaque fois, puis mamie
+export const REGLES = { depart: 25, max: 60, monde: 420, porte: 210, premierePorte: 175, vote: 165, devoir: 20, vies: 3, objectif: 5, nbMondes: 5, milieu: ['devoirs', 'dragon', 'rire', 'noir'] };   // une partie = la ville, 3 mondes qui changent à chaque fois, puis mamie
 // danses lancées par le chat : tout le monde s'arrête et danse, puis chaque danse se recharge
 export const DANSES = { duree: 6, recharge: 15, pause: 8, mots: { allo: /\bal+o+\W*d+ou+d+ou+/, soleil: /\bsoleil\b/ } };
 REGLES.arrivee = REGLES.monde * REGLES.nbMondes;
@@ -52,15 +52,15 @@ export class Partie {
     for (const m of this.meres) m.reste -= dt; this.meres = this.meres.filter(m => m.reste > 0);
     this.prochaineRuee -= dt; if (this.prochaineRuee < 0) { this.prochaineRuee = 24 + this.alea() * 14; if (this.elan > 0.3 && this.avance > 10) { this.fonce = 4; this.signal('ruee'); } }
     // la mère s'adapte au chat : une petite salle tient, une grosse salle a quand même peur
-    let perte = (0.2 + 0.95 * this.elan + (this.distance % REGLES.arrivee) / 9000) * (1 + 0.05 * Math.min(8, this.niveau - 1)); if (this.elan < 0.25) perte = this.avance > 9 ? 0.3 : 0.07;
+    let perte = 0.95 * (0.2 + 0.95 * this.elan + (this.distance % REGLES.arrivee) / 9000) * (1 + 0.05 * Math.min(8, this.niveau - 1)); if (this.elan < 0.25) perte = this.avance > 9 ? 0.3 : 0.07;
     if (this.fonce > 0) perte += 1.5; if (this.pluie > 0) perte += 0.8; perte += 0.2 * this.meres.length; if (this.papa > 0 || this.turbo > 0) perte *= 0.3; if (this.intouchable) perte = 0; this.avance -= perte * dt; this.distance += this.vitesse * dt;
     if (this.distance > this.record) { if (!this.recordBattu && this.record > 60) { this.recordBattu = true; this.signal('record'); } this.record = this.distance; }
     if (this.distance >= REGLES.arrivee) { this.phase = 'gagne'; this.pause = 11; this.victoires++; this.meres = []; this.signal('gagne', { victoires: this.victoires, heros: this.classement(3) }); return; }
     const p = this.porte; if (!p.ouverte && p.pos - this.distance < REGLES.vote) { p.ouverte = true; this.signal('portes'); }
     if (p.ouverte && !p.choix && p.pos - this.distance < 14) { const a = this.compte(1), b = this.compte(2); p.choix = a === b ? (this.alea() < 0.5 ? 1 : 2) : a > b ? 1 : 2; this.signal('choix', { n: p.choix }); }
-    if (this.distance >= p.pos) { const rate = p.choix === p.piege; if (rate) { if (!this.intouchable) this.avance -= 7; } else this.gagner(9); this.signal(rate ? 'piege' : 'bonne', { n: p.choix }); this.nouvellePorte(p.pos + REGLES.porte); }
+    if (this.distance >= p.pos) { const rate = p.choix === p.piege; if (rate) { if (!this.intouchable) this.avance -= 7; } else this.gagner(12); this.signal(rate ? 'piege' : 'bonne', { n: p.choix }); this.nouvellePorte(p.pos + REGLES.porte); }
     const m = this.mondeA(this.distance); if (m !== this.monde) { this.monde = m; this.monstre = null; this.prochainMonstre = 6; this.signal('monde', { m }); }
-    if (m === 'devoirs') { if (!this.monstre) { this.prochainMonstre -= dt; if (this.prochainMonstre < 0) { this.monstre = { reste: 9 }; this.signal('monstre'); } } else { this.monstre.reste -= dt; if (this.monstre.reste < 0) { this.monstre = null; this.prochainMonstre = 14 + this.alea() * 8; if (!this.intouchable) this.avance -= 4; this.signal('mord'); } } }
+    if (m === 'devoirs') { if (!this.monstre) { this.prochainMonstre -= dt; if (this.prochainMonstre < 0) { this.monstre = { reste: REGLES.devoir }; this.signal('monstre'); } } else { this.monstre.reste -= dt; if (this.monstre.reste < 0) { this.monstre = null; this.prochainMonstre = 14 + this.alea() * 8; if (!this.intouchable) this.avance -= 4; this.signal('mord'); } } }
     if (this.avance <= 0) { this.avance = 0; this.phase = 'attrape'; this.pause = 6; this.vies--; this.meres = []; this.signal('attrape', { distance: this.distance, vies: this.vies }); }
   }
   classement(n = 3) { return [...this.scores].sort((a, b) => b[1] - a[1]).slice(0, n); }
