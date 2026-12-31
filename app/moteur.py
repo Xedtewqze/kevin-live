@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Live HD : reçoit la vidéo du jeu depuis Chrome et l'envoie au site de live. Rien n'est enregistré, la clé reste en mémoire."""
-import collections, json, os, re, secrets, shutil, subprocess, sys, threading, time
+import collections, json, os, re, secrets, shutil, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -111,7 +111,41 @@ class Envoi:
                 'fini': self.p.poll() is not None, 'code': self.p.poll(), 'journal': list(self.journal)}
 
 
+class Chat:
+    """Le lecteur du chat TikTok tourne à part : s'il plante, le live continue."""
+
+    def __init__(self, pseudo):
+        self.pseudo, self.num, self.file = pseudo, 0, collections.deque(maxlen=2000)
+        self.dit = {'etat': 'attente', 'phrase': 'Connexion à TikTok…'}
+        env = os.path.join(ICI, 'env', 'bin', 'python')
+        self.p = subprocess.Popen([os.environ.get('LIVE_CHAT_PYTHON') or (env if os.path.exists(env) else sys.executable),
+                                   os.environ.get('LIVE_CHAT') or os.path.join(ICI, 'chat.py'), pseudo],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        threading.Thread(target=self._lire, daemon=True).start()
+
+    def _lire(self):
+        for l in self.p.stdout:
+            try:
+                d = json.loads(l)
+            except ValueError:
+                continue
+            if 'e' in d:
+                self.num += 1
+                self.file.append((self.num, d['e']))
+            elif 'etat' in d:
+                self.dit = {'etat': d['etat'], 'phrase': d.get('phrase', '')}
+        self.dit = {'etat': 'panne', 'phrase': "Le lecteur du chat s'est arrêté. Refais l'installation de l'appli."}
+
+    def depuis(self, n):
+        return {**self.dit, 'pseudo': self.pseudo, 'num': self.num, 'evenements': [e for i, e in list(self.file) if i > n]}
+
+    def finir(self):
+        self.p.kill()
+        self.p.wait()
+
+
 envoi = None
+chat = None
 
 
 class Serveur(ThreadingHTTPServer):
@@ -152,10 +186,16 @@ class Page(BaseHTTPRequestHandler):
             if not secrets.compare_digest(self.headers.get('X-Jeton', ''), JETON):
                 return self.refuse(403, 'jeton')
             return self.rendre(200, envoi.etat() if envoi else {'id': None})
+        if u == '/chat':
+            if not secrets.compare_digest(self.headers.get('X-Jeton', ''), JETON):
+                return self.refuse(403, 'jeton')
+            n = parse_qs(urlparse(self.path).query).get('depuis', ['0'])[0]
+            c = chat
+            return self.rendre(200, c.depuis(int(n) if n.isdecimal() else 0) if c else {'etat': None})
         self.refuse(404, 'rien ici')
 
     def do_POST(self):
-        global envoi
+        global envoi, chat
         # une autre page web ouverte dans Chrome ne doit pas pouvoir piloter le live
         if self.headers.get('Host') not in HOTES or not secrets.compare_digest(self.headers.get('X-Jeton', ''), JETON):
             return self.refuse(403, 'jeton')
@@ -172,6 +212,21 @@ class Page(BaseHTTPRequestHandler):
             if not e or q.get('id') != [e.id]:
                 return self.rendre(409, {'erreur': 'fini'})
             return self.rendre(200 if e.ajouter(corps) else 409, {})
+        if u.path == '/chat/debut':
+            pseudo = corps.decode('utf-8', 'replace').strip()
+            if not re.fullmatch(r'[A-Za-z0-9_.]{2,40}', pseudo):
+                return self.rendre(400, {'erreur': 'pseudo'})
+            with verrou:
+                if chat:
+                    chat.finir()
+                chat = Chat(pseudo)
+            return self.rendre(200, {})
+        if u.path == '/chat/fin':
+            with verrou:
+                if chat:
+                    chat.finir()
+                chat = None
+            return self.rendre(200, {})
         if u.path == '/debut':
             try:
                 d = json.loads(corps)
@@ -206,7 +261,12 @@ def ouvrir():
             return
 
 
+def stop(*_):
+    raise KeyboardInterrupt
+
+
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, stop)  # fermer l'appli ferme aussi ses lecteurs
     if not shutil.which('ffmpeg'):
         sys.exit("Il manque ffmpeg : relance l'installation.")
     try:
@@ -222,5 +282,7 @@ if __name__ == '__main__':
         except KeyboardInterrupt:
             pass
         finally:
+            if chat:
+                chat.finir()
             if envoi:
                 envoi.finir(vite=True)

@@ -10,7 +10,7 @@ h1{font-size:22px;margin:0 0 10px}label{display:block;margin:8px 0 3px;font-weig
 input,select,button{font:inherit;width:100%;padding:7px 10px;border-radius:8px;border:1px solid #4a4f5e;background:#20232c;color:inherit}
 input[type=checkbox]{width:18px;height:18px;margin:0 8px 0 0;vertical-align:-3px}
 button{cursor:pointer;margin-top:9px;border:0;background:#343949}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7fb2ff;outline-offset:1px}
-#go{background:#e5324b;font-weight:700;font-size:18px}#go:disabled{opacity:.55;cursor:default}
+details{margin-top:10px}summary{cursor:pointer;font-weight:600;padding:4px 0}.duo{display:flex;gap:8px}.duo button{margin:0;width:auto;flex:none}#chat.bon{color:#7fe0a8}#chat.mal{color:#ffb0b8}#go{background:#e5324b;font-weight:700;font-size:18px}#go:disabled{opacity:.55;cursor:default}
 #info{margin:0 0 6px;padding:12px;border-radius:8px;background:#20232c;white-space:pre-line}#info.bon{background:#14432c}#info.mal{background:#5a1f28}
 small{color:#b4b9c8;display:block;margin-top:4px}
 @media (orientation:portrait){body{flex-direction:column;gap:0}aside{width:min(100%,560px);align-self:center;flex:1;height:auto;padding:12px 16px}}
@@ -19,12 +19,13 @@ small{color:#b4b9c8;display:block;margin-top:4px}
 <aside><h1>Live HD</h1>
 <div id="info" role="status">Prépare d'abord le jeu, puis lance le live.</div>
 <label for="quel">Le jeu</label><select id="quel"><option value="https://xedtewqze.github.io/kevin-live/">Kevin fuit sa mère</option><option value="https://xedtewqze.github.io/kevin-live/patate/">Sauve ta patate</option></select>
+<label for="pseudo">Ton pseudo TikTok</label><div class="duo"><input id="pseudo" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@tonpseudo"><button id="relier" type="button">Connecter</button></div><small id="chat" role="status">Le jeu lira les commentaires, likes, abonnés et cadeaux. Aucun mot de passe.</small>
 <label for="ou">Où envoyer le live</label><select id="ou"><option value="restream">Restream (TikTok et YouTube)</option><option value="tiktok">TikTok direct</option><option value="youtube">YouTube direct</option></select>
-<label for="url">Adresse du serveur</label><input id="url" autocomplete="off" spellcheck="false" placeholder="rtmp://…">
 <label for="cle">Clé de stream</label><input id="cle" type="password" autocomplete="off" spellcheck="false"><small id="aide"></small>
 <label><input type="checkbox" id="retenir">Retenir la clé sur ce Chromebook</label>
+<details id="plus"><summary>Réglages</summary><label for="url">Adresse du serveur</label><input id="url" autocomplete="off" spellcheck="false" placeholder="rtmp://…">
 <label for="qualite">Qualité</label><select id="qualite"><option value="max">Meilleure possible (automatique)</option><option value="720">720p (si ça saccade)</option></select>
-<button id="plein" type="button">Plein écran</button>
+<button id="plein" type="button">Plein écran</button></details>
 <button id="go" type="button">Lancer le live</button>
 </aside>
 <script>
@@ -36,7 +37,7 @@ const api = (u, o = {}) => fetch(u, { ...o, headers: { 'X-Jeton': JETON } });
 
 // le cadre fait toujours 9:16 pile ; Chrome le filme en double définition, donc 540 × 960 ici donne 1080 × 1920
 function cadrer() { if (enLive) return; const p = innerHeight > innerWidth, h = p ? innerHeight - 300 : innerHeight, l = p ? innerWidth : innerWidth - 420; const n = Math.max(20, Math.min(60, 2 * Math.floor(Math.min(h / 16, l / 9) / 2))); $('cadre').style.width = n * 9 + 'px'; $('cadre').style.height = n * 16 + 'px'; }
-function site() { const s = $('ou').value; $('url').value = lire('url-' + s) || SITES[s][0]; $('cle').value = lire('cle-' + s); $('retenir').checked = !!lire('cle-' + s); $('aide').textContent = SITES[s][1]; }
+function site() { const s = $('ou').value; $('url').value = lire('url-' + s) || SITES[s][0]; $('cle').value = lire('cle-' + s); $('retenir').checked = !!lire('cle-' + s); $('aide').textContent = SITES[s][1]; if (s === 'tiktok') $('plus').open = true; }
 let enLive = false, flux = null, audio = null, veille = null, enreg = null, session = null, envoi = Promise.resolve(), taille = '';
 $('quel').value = lire('jeu') || $('quel').value; if (!$('quel').value) $('quel').selectedIndex = 0; $('ou').value = lire('ou') || 'restream'; site();
 $('jeu').src = new URLSearchParams(location.search).get('jeu')?.match(/^http:\/\/localhost:\d+\/[\w./-]*$/)?.[0] || $('quel').value;
@@ -108,5 +109,16 @@ async function diffuser(ips) {
 }
 const envoyees = async () => { const s = flux.v.getSettings(); return `${s.width || flux.l} × ${s.height || flux.h}`; };
 async function arreter(mot, c) { const f = flux; enLive = false; flux = null; $('go').disabled = true; await fermer().catch(() => {}); f?.fermer(); veille?.release().catch(() => {}); veille = null; for (const i of ['quel', 'ou', 'url', 'cle', 'qualite', 'plein', 'go']) $(i).disabled = false; $('go').textContent = 'Lancer le live'; dire(mot, c); cadrer(); }
+// ---------- le chat TikTok : le moteur le lit avec le pseudo, on le passe au jeu dans son cadre
+let relie = false, num = 0; const auJeu = m => $('jeu').contentWindow.postMessage({ livehd: 1, ...m }, new URL($('jeu').src).origin);
+$('pseudo').value = lire('pseudo'); $('pseudo').onkeydown = e => { if (e.key === 'Enter') $('relier').click(); };
+$('relier').onclick = async () => {
+  const direChat = (t, c = '') => { $('chat').textContent = t; $('chat').className = c; };
+  if (relie) { relie = false; $('relier').textContent = 'Connecter'; $('pseudo').disabled = false; auJeu({ marche: false }); direChat('Chat déconnecté.'); return api('/chat/fin', { method: 'POST' }).catch(() => {}); }
+  const p = ($('pseudo').value.trim().match(/tiktok\.com\/@([\w.]+)/) || $('pseudo').value.trim().match(/^@?([\w.]+)$/) || [])[1]; if (!p || p.length < 2) return direChat('Écris ton pseudo TikTok, celui qui commence par @.', 'mal');
+  try { if (!(await api('/chat/debut', { method: 'POST', body: p })).ok) throw 0; } catch { return direChat('Le moteur ne répond pas. Relance l’appli.', 'mal'); }
+  $('pseudo').value = p; ecrire('pseudo', p); relie = true; num = 0; $('relier').textContent = 'Couper'; $('pseudo').disabled = true; let rate = 0;
+  while (relie) { try { const d = await (await api('/chat?depuis=' + num)).json(); if (!relie) break; rate = 0; if (d.etat === null) throw 0; num = d.num; auJeu({ marche: true, etat: d.etat, phrase: d.phrase, evenements: d.evenements }); direChat(d.phrase + (d.etat === 'direct' ? ` (${d.num} reçus)` : ''), d.etat === 'direct' ? 'bon' : d.etat === 'attente' ? '' : 'mal'); } catch { if (++rate > 8) { direChat('Le moteur ne répond plus. Relance l’appli.', 'mal'); relie = false; $('relier').textContent = 'Connecter'; $('pseudo').disabled = false; break; } } await attendre(350); }
+};
 addEventListener('beforeunload', e => { if (enLive) e.preventDefault(); });
 </script></body></html>

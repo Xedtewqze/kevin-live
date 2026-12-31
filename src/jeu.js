@@ -10,6 +10,7 @@ import * as Musiques from './musiques.js';
 import { FauxChat } from './faux-chat.js';
 import { VraiChat } from './vrai-chat.js';
 import { NinjaChat } from './ninja-chat.js';
+import { AppliChat } from './appli-chat.js';
 
 const $ = (q) => document.querySelector(q), scene_ = $('#scene'), cv = $('#toile'), mix = (a, b, k) => a + (b - a) * k, doux = (dt, v) => 1 - Math.exp(-dt * v), borne = (x, a, b) => Math.max(a, Math.min(b, x));
 let record = 0, victoires = 0; try { record = +localStorage.getItem('kfm-record') || 0; victoires = +localStorage.getItem('kfm-victoires') || 0; } catch {}
@@ -183,6 +184,8 @@ $('#reglage').onsubmit = (ev) => { ev.preventDefault(); const m = mode(), g = (k
   if (m === 'ninja') { const n = NinjaChat.session($('#session').value); if (!n) return formulaire(true, 'Ce numéro de session n’est pas bon. Recopie-le depuis l’extension.'); g('kfm-ninja', n); aller = () => ninja.connecter(n, window.SERVEUR_NINJA); }
   else { const p = VraiChat.pseudo($('#pseudo').value), c = $('#cle').value.trim(); if (!p || !c) return formulaire(true, 'Il manque le pseudo ou la clé.'); g('kfm-pseudo', p); g('kfm-cle', c); aller = () => euler.connecter(p, c, window.SERVEUR_TEST); }
   g('kfm-mode', m); euler.fermer(); ninja.fermer(); vrai = m === 'ninja' ? ninja : euler; passerEnDirect(); chat.i = 0; lancer(); aller(); };
+// l'appli Live HD lit le chat elle-même : le jeu démarre tout seul dès qu'elle est reliée
+const appli = new AppliChat(auJeu, surEtat, () => { euler.fermer(); ninja.fermer(); vrai = appli; passerEnDirect(); chat.i = 0; lancer(); });
 addEventListener('visibilitychange', () => { if (!document.hidden) { vrai.reprendre(); if (joue) try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} } });
 
 // ---------- boucle, avec qualité qui s'adapte au téléphone

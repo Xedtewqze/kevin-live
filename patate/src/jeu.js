@@ -1,7 +1,8 @@
 // Le jeu à l'écran : 3D, affichage, caméra, connexion au live. Les règles sont dans regles.js.
 import * as THREE from 'three'; import { Partie, COULEURS, TYPES, TITRES, SUBITE, POUVOIRS, T as DUREES, alleger, niveau } from './regles.js';
 import { THEMES, CLES } from './questions.js'; import { trone, HAUT, CENTRES, ambiance, huile, spatules, ecrire, cuisine } from './decor.js'; import { Troupe } from './patates.js';
-import { FauxChat } from './faux-chat.js'; import { VraiChat } from './vrai-chat.js'; import { NinjaChat } from './ninja-chat.js'; import * as Son from './son.js';
+import { FauxChat } from './faux-chat.js'; import { VraiChat } from './vrai-chat.js'; import { NinjaChat } from './ninja-chat.js';
+import { AppliChat } from './appli-chat.js'; import * as Son from './son.js';
 const $ = (s) => document.querySelector(s), { sin, cos, min, max, abs, PI, random, floor, round } = Math, ecran = $('#scene'), CV = $('#toile');
 await Promise.race([Promise.all([document.fonts.load('900 40px M'), document.fonts.load('800 40px M')]), new Promise(r => setTimeout(r, 4000))]);
 // ---------- scène
@@ -105,6 +106,8 @@ $('#reglage').onsubmit = (ev) => { ev.preventDefault(); const m = mode(), g = (k
   if (m === 'ninja') { const n = NinjaChat.session($('#session').value); if (!n) return formulaire(true, 'Ce numéro de session n’est pas bon. Recopie-le depuis l’extension.'); g('patate-ninja', n); aller = () => ninja.connecter(n, window.SERVEUR_NINJA); }
   else { const p = VraiChat.pseudo($('#pseudo').value), c = $('#cle').value.trim(); if (!p || !c) return formulaire(true, 'Il manque le pseudo ou la clé.'); g('patate-pseudo', p); g('patate-cle', c); aller = () => euler.connecter(p, c, window.SERVEUR_TEST); }
   g('patate-mode', m); euler.fermer(); ninja.fermer(); vrai = m === 'ninja' ? ninja : euler; passerEnDirect(); chat.i = 0; lancer(); aller(); };
+// l'appli Live HD lit le chat elle-même : le jeu démarre tout seul dès qu'elle est reliée
+const appli = new AppliChat(auJeu, surEtat, () => { euler.fermer(); ninja.fermer(); vrai = appli; passerEnDirect(); chat.i = 0; lancer(); });
 addEventListener('visibilitychange', () => { avant = performance.now(); if (document.hidden) garder(); else { vrai.reprendre(); if (joue) try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} } }); addEventListener('pagehide', garder);
 // ---------- boucle, avec qualité qui s'adapte à l'appareil
 let avant = 0, nb = 0, som = 0, lent = 0; const manuel = location.hash === '#pas';
