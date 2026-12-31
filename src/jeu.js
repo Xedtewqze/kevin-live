@@ -11,6 +11,7 @@ import { FauxChat } from './faux-chat.js';
 import { VraiChat } from './vrai-chat.js';
 import { NinjaChat } from './ninja-chat.js';
 import { AppliChat } from './appli-chat.js';
+import { FinLive } from './fin-live.js';
 import { Palmares, Rappel, abrege, palier } from './palmares.js';
 
 const $ = (q) => document.querySelector(q), scene_ = $('#scene'), cv = $('#toile'), mix = (a, b, k) => a + (b - a) * k, doux = (dt, v) => 1 - Math.exp(-dt * v), borne = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -116,6 +117,8 @@ function banniere(titre, sous, or) { const b = $('#suivre'); b.children[0].textC
 const CADEAU = 'MÉGA FÊTE', encore = (n) => `Encore ${n} ${n > 1 ? 'abonnés' : 'abonné'}`;
 let fetee = -1e5; const deja = () => performance.now() - fetee < 4000;   // la bannière vient de le dire : pas d'annonce en double
 function objectif(r) { if (r === 'atteint') { banniere('OBJECTIF ATTEINT !', `${palmares.abonnes} abonnés : ${CADEAU} !`, true); fetee = performance.now(); Son.bruitage('victoire'); Son.dire('objectif', 0); partie.megaFete(); } else if (r === 'presque') { annonce('PLUS QU’UN ABONNÉ !', '#ffd23a', 'et c’est la ' + CADEAU); Son.dire('presque', 20); } }
+// fin du live demandée depuis l'appli : la manche se termine, puis l'écran d'au revoir
+const finLive = new FinLive(() => { banniere('BIENTÔT LA FIN !', 'Le live se termine à la fin de ce monde', true); Son.bruitage('gong'); Son.dire('derniere', 0); }, () => { const L = document.querySelectorAll('#adieu ol'); ['dons', 'likes'].forEach((q, i) => { const T = palmares.top(q, 5); L[i].parentNode.hidden = !T.length; L[i].replaceChildren(...T.map(x => { const l = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = x.nom; b.textContent = abrege(x.v); l.append(a, b); return l; })); }); $('#suivre').classList.remove('va'); $('#adieu').hidden = false; Son.dire('adieu', 0); palmares.garder(); }, () => { $('#adieu').hidden = true; });
 function rappeler() { banniere('ABONNE-TOI !', `${encore(palier(palmares.abonnes).reste)} et c’est la ${CADEAU}`); Son.bruitage('gain'); Son.dire(rappel.fois % 2 ? 'suivre' : 'suivre2', 0); }
 function ligne(e) { const d = document.createElement('div'), s = document.createElement('span'); s.textContent = e.nom + ' '; d.append(s, e.type === 'chat' ? e.texte : e.type === 'abonne' ? 's’est abonné' : 'a envoyé ' + (CAD.find(c => c[0] === e.pieces) || CAD[0])[1]); const c = $('#chat'); c.append(d); while (c.children.length > 5) c.firstChild.remove(); }
 
@@ -138,7 +141,7 @@ function hud(t) {
 const auraM = new THREE.Mesh((() => { const g = new THREE.CylinderGeometry(0.12, 0.85, 2.7, 14, 6, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = i % 15 % 2 ? 1.18 : 0.92, y = p.getY(i); const b = 1 + 0.35 * Math.sin((y + 1.35) / 2.7 * Math.PI); p.setXYZ(i, p.getX(i) * k * b, y + 1.35, p.getZ(i) * k * b); } return g; })(), new THREE.MeshBasicMaterial({ color: '#ffd23a', transparent: true, opacity: 0.5, side: THREE.BackSide, depthWrite: false, toneMapped: false })); S.add(auraM); auraM.visible = false;
 let tailleK = 1; let T = 0, ph = 0, vue = 0, camX = 0, vis = 0; const cible = new THREE.Vector3(), _o = new THREE.Object3D();
 function image(dt) {
-  T += dt; const p = partie; if (joue) { chat.pas(dt); p.pas(dt); if (rappel.pas(dt, p.phase === 'course' && !p.porte.ouverte && !p.danse && !p.monstre && T > annonceA)) rappeler(); } const course = p.phase === 'course', gagne = p.phase === 'gagne'; if (!gagne) scene_.classList.remove('gagne'); const v = joue ? p.vitesse : 6.4; if (!joue) p.distance = 0; vis += (joue ? 0 : v * dt); const d = joue ? p.distance : (vis % (REGLES.premierePorte - 20)); arret += ((course ? 1 : 0) - arret) * doux(dt, 9); ph += dt * (7.5 + v * 0.75) * (course ? 1 : 0.0);
+  T += dt; const p = partie; if (joue && !finLive.fini) { const m = p.numero(p.distance), ph0 = p.phase; chat.pas(dt); p.pas(dt); finLive.pas(p.phase === 'course' && (ph0 !== 'course' || p.numero(p.distance) !== m)); if (!finLive.voulu && rappel.pas(dt, p.phase === 'course' && !p.porte.ouverte && !p.danse && !p.monstre && T > annonceA)) rappeler(); } const course = p.phase === 'course', gagne = p.phase === 'gagne'; if (!gagne) scene_.classList.remove('gagne'); const v = joue ? p.vitesse : 6.4; if (!joue) p.distance = 0; vis += (joue ? 0 : v * dt); const d = joue ? p.distance : (vis % (REGLES.premierePorte - 20)); arret += ((course ? 1 : 0) - arret) * doux(dt, 9); ph += dt * (7.5 + v * 0.75) * (course ? 1 : 0.0);
   const dp = p.porte.pos - d, portesVues = joue && course && !p.danse && dp < 60 && dp > 2; vue += ((portesVues ? 1 : 0) - vue) * doux(dt, 2.6); if (joue && course && !p.porte.choix && d - passee > 12) couloir = 0;
   trons(d, vue); lumiere(p.monde, joue ? doux(dt, 1.8) : 1); COURBE.uB.value.x = Math.sin(d / 95) * 0.0011;
   // Kevin et sa mère
