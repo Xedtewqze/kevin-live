@@ -40,10 +40,15 @@ export class Partie {
   de(n) { return Math.floor(this.r() * n) % n; }
   place(pourVrai) { const pris = new Set(this.tous().map(j => j.slot)); for (let i = 0; i < MAX; i++) if (!pris.has(i)) return i; if (pourVrai) { const b = this.tous().find(j => j.robot); if (b) { this.retirer(b); return b.slot; } } return -1; }
   retirer(j) { this.joueurs.delete(j.id); this.ev('sort', { j }); }
+  // un nouveau joue tout de suite, même en pleine partie, sur une couleur qui ne tombe pas. Sauf en mort subite, pendant un « seul contre tous », ou si la partie vient d'être gagnée
+  accueille(robot) {
+    if (this.phase === 'salon' || ((this.phase === 'choix' || this.phase === 'theme') && this.manche <= 1)) return true; if (robot || !this.enJeu || this.subite || (this.type === 'contre' && this.phase !== 'chute')) return false;
+    return this.phase !== 'chute' || (this.manche < SUBITE && this.vivants.length > 1);
+  }
   creer(nom, robot = false) {
     const id = robot ? 'robot:' + ++this.nRobot : simple(nom), s = robot ? null : this.stock[id], slot = this.place(!robot); if (robot && slot < 0) return null;
     const j = { id, nom, robot, slot, zone: this.de(4), vivant: false, rep: false, dort: 0, bouclier: false, toque: false, or: false, geant: false, xp: s?.x || 0, gains: s?.g || 0, pts: 0, likes: 0, serie: 0, vote: -1, vu: this.temps, prevu: -1 };
-    this.joueurs.set(id, j); if (slot >= 0 && (this.phase === 'salon' || ((this.phase === 'choix' || this.phase === 'theme') && this.manche <= 1))) j.vivant = true; this.ev('entre', { j }); return j;
+    this.joueurs.set(id, j); if (slot >= 0 && this.accueille(robot)) { j.vivant = true; if (this.phase === 'suspense' || this.phase === 'chute') { const bon = [0, 1, 2, 3].filter(i => !this.tombent.includes(i)); j.zone = bon[this.de(bon.length)]; } } this.ev('entre', { j }); return j;
   }
   joueur(nom) { const j = this.joueurs.get(simple(nom)) || this.creer(nom); j.vu = this.temps; return j; }
   gagner(j, n) { if (j.robot) return; if (this.finale) n *= 2; const a = niveau(j.xp); j.xp += n; j.pts += n; this.stock[j.id] = { x: j.xp, g: j.gains, t: Date.now() }; const b = niveau(j.xp); if (b > a) this.ev('niveau', { j, n: b }); }
