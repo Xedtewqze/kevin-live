@@ -84,7 +84,7 @@ export class Partie {
   choix() {
     this.phase = 'choix'; if (this.roi && !this.theme) { if (this.roi.reste <= 0) this.descendre('fini'); else { this.roi.reste--; this.roi.fait++; } } if (this.roi) this.roi.ordre = -1;
     this.manche++; this.tombent = []; for (const j of this.vrais) if (j.reviendra) { j.reviendra = false; this.revivre(j); } const seul = this.joueurs.get(this.contre); if (seul && !seul.vivant) { if (seul.roi) this.descendre('contre'); seul.vivant = true; seul.dort = 0; this.ev('revient', { j: seul }); } this.type = this.choisirType(); this.quiz = this.type === 'quiz' ? this.question(this.theme?.cle) : null; if (this.quiz && this.theme) this.theme.reste--; this.reste = this.type === 'contre' ? T.contre : T.choix + (this.quiz ? T.quiz : 0); this.votes = [0, 0, 0, 0]; this.tombent = []; this.robots();
-    for (const j of this.joueurs.values()) { j.rep = false; j.vote = -1; j.prevu = j.robot ? 1.5 + this.r() * (this.reste - 3) : -1; } this.ev('manche', { type: this.type });
+    for (const j of this.joueurs.values()) { j.rep = false; j.vote = -1; j.prevu = j.robot ? 1.5 + this.r() * (this.reste - 3) : -1; } this.ev('manche', { type: this.type }); if (this.orDu) this.pluieOr();
   }
   suspense() { this.phase = 'suspense'; this.reste = T.suspense; const dort = []; for (const j of this.vivants) if (!j.robot) { if (j.rep) j.dort = 0; else if (++j.dort >= 2) dort.push(j); } if (this.tempete && !this.quiz && this.type !== 'contre') { for (const j of this.vivants) j.zone = this.de(4); this.ev('tempete', { par: this.tempete }); this.tempete = null; } this.tombent = this.tirer(); this.ev('suspense', { dort }); }
   tirer() {
@@ -132,6 +132,8 @@ export class Partie {
     if (!j.vivant && this.phase !== 'salon') { if (this.phase === 'chute') j.reviendra = true; else { j.vivant = true; j.dort = 0; j.rep = true; if (j.vote >= 0) this.retirerVote(j); this.ev('revient', { j }); } }
     if (vite) { if (this.quiz && this.theme) this.theme.reste++; this.type = 'contre'; this.quiz = null; this.reste = T.contre; this.viderVotes(); } this.ev('contre', { j, vite });
   }
+  // objectif d'abonnés atteint : tout le monde revient, en or, avec un bouclier. Si ce n'est pas le moment, ça tombe à la prochaine manche possible
+  pluieOr() { this.orDu = this.phase !== 'choix' || this.subite || !!this.contre; if (this.orDu) return; for (const j of this.vrais) { if (!j.roi && j.slot >= 0) { this.revivre(j); j.or = j.bouclier = true; } this.gagner(j, 50); } this.ev('pluieOr', {}); }
   revivre(j) { if (j.vivant || j.roi || this.subite || !this.enJeu || this.phase === 'chute' || j.slot < 0) return false; j.vivant = true; j.dort = 0; j.rep = true; const bon = [0, 1, 2, 3].filter(i => !this.tombent.includes(i)); j.zone = bon[this.de(bon.length)]; if (j.vote >= 0) this.retirerVote(j); this.ev('revient', { j }); return true; }
   retour(par) { if (!par && this.roi && this.roi.fait >= 3) this.descendre('revolution'); const F = this.frites; if (this.phase === 'choix' && !this.deja && !this.subite && F.length) { this.deja = true; for (const j of F) this.revivre(j); this.ev('retour', { par, nombre: F.length }); } else { for (const j of this.vrais) j.bouclier = true; this.ev('boucliers', { par }); } }
   like(e) {

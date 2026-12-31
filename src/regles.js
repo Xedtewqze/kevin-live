@@ -23,10 +23,12 @@ export class Partie {
   get intouchable() { return this.geant > 0 || this.fete > 0; }
   get vitesse() { return this.phase !== 'course' || this.danse ? 0 : 6.6 + Math.min(2.4, this.elan * 0.7) + (this.turbo > 0 ? 3.2 : 0) + (this.papa > 0 || this.fete > 0 ? 3 : 0); }
   surprise() { const L = SURPRISES.filter(([k]) => k !== 'mere' || this.meres.length < 4), tot = L.reduce((a, l) => a + l[1], 0); let x = this.alea() * tot; for (const [k, p] of L) if ((x -= p) < 0) return k; return 'copain'; }
+  // objectif d'abonnés atteint : 20 s intouchable et géant, avance au maximum, une vie de plus, plus aucune autre mère
+  megaFete() { this.mega = this.phase !== 'course' || !!this.danse; if (this.mega) return; this.fete = 20; this.geant = 20; this.meres = []; this.pluie = this.fonce = 0; this.avance = REGLES.max; this.vies = Math.min(REGLES.vies, this.vies + 1); this.signal('mega'); }
   recevoir(e) {
     const nom = String(e.nom || 'Quelqu’un').slice(0, 22);
     if (e.type === 'abonne') { this.abonnes++; if (this.phase !== 'course') return;
-      if (this.abonnes % REGLES.objectif === 0) { this.fete = 11; this.meres = []; this.gagner(12); this.signal('fete', { nom }); return; }
+      if (this.abonnes % REGLES.objectif === 0) { this.fete = Math.max(this.fete, 11); this.meres = []; this.gagner(12); this.signal('fete', { nom }); return; }
       const k = this.surprise(); if (k === 'mere') this.meres.push({ nom, reste: 45 }); if (k === 'copain') this.gagner(5); if (k === 'geant') this.geant = 9; if (k === 'ressort') this.gagner(10); if (k === 'pluie') this.pluie = 6; this.signal('abonne', { nom, effet: k }); return; }
     if (this.phase !== 'course') return;
     if (e.type === 'partage') { this.gagner(6); this.signal('partage', { nom }); }
@@ -47,6 +49,7 @@ export class Partie {
     if (this.danse && this.phase === 'course') { this.brut = 0; const f = this.danse; f.reste -= dt; if (f.reste <= 0) { this.danse = null; for (const k in this.recharge) this.recharge[k] = Math.max(this.recharge[k], k === f.cle ? DANSES.recharge : DANSES.pause); this.signal('finDanse'); } return; }   // la poursuite est en pause
     if (this.phase === 'attrape') { this.pause -= dt; if (this.pause <= 0) { if (this.vies > 0) { this.repartir(this.numero(this.distance) * REGLES.monde); this.signal('reprise', { vies: this.vies }); } else this.nouvelle(); } return; }
     if (this.phase === 'gagne') { this.pause -= dt; if (this.pause <= 0) { this.niveau++; this.nouvelle(); } return; }
+    if (this.mega) this.megaFete();
     const inst = (this.brut || 0) / dt; this.brut = 0; this.elan += (inst - this.elan) * Math.min(1, dt / 7);   // énergie moyenne du chat (m/s)
     for (const k of ['turbo', 'fonce', 'papa', 'geant', 'pluie', 'fete']) this[k] = Math.max(0, this[k] - dt);
     for (const m of this.meres) m.reste -= dt; this.meres = this.meres.filter(m => m.reste > 0);
