@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Lit le chat public d'un live TikTok avec le pseudo seul (ni mot de passe, ni clé) et écrit une ligne JSON par événement."""
 import asyncio, collections, json, logging, re, sys
+from types import SimpleNamespace
 
 
 def dire(**d):
@@ -23,6 +24,46 @@ def nombre(v, defaut=1):
         return max(1, int(v))
     except (TypeError, ValueError):
         return defaut
+
+
+def champs(b):
+    """Lit un message binaire de TikTok sans le décoder en entier : {numéro: valeur}."""
+    r, i = {}, 0
+
+    def entier():
+        nonlocal i
+        v = k = 0
+        while True:
+            o = b[i]
+            i += 1
+            v |= (o & 127) << k
+            k += 7
+            if o < 128:
+                return v
+    while i < len(b):
+        c = entier()
+        if c & 7 == 0:
+            v = entier()
+        elif c & 7 == 2:
+            n = entier()
+            v = b[i:i + n]
+            i += n
+        else:
+            i += 8 if c & 7 == 1 else 4
+            continue
+        r.setdefault(c >> 3, v)
+    return r
+
+
+def don_de_secours(b):
+    """Si TikTok change un détail et que la bibliothèque rejette le message, le don est lu quand même."""
+    m = champs(b)
+    d = lambda k: champs(m.get(k) or b'')
+    t = lambda v: v.decode('utf-8', 'replace') if isinstance(v, bytes) else ''
+    c, u, g = d(1), d(7), d(15)
+    return SimpleNamespace(common=SimpleNamespace(msg_id=c.get(2)), gift_id=m.get(2), group_id=m.get(11), repeat_count=m.get(5), repeat_end=m.get(9),
+                           user=SimpleNamespace(id=u.get(1), nickname=t(u.get(3)), display_id=t(u.get(38))),
+                           gift=SimpleNamespace(type=g.get(11), diamond_count=g.get(12), name=t(g.get(16))))
 
 
 class Traducteur:
@@ -66,8 +107,12 @@ class Traducteur:
             serie = (ident, prendre(e, 'gift_id'), prendre(e, 'group_id'))
             if prendre(g, 'type', 'gift_type') == 1:
                 deja = self.series.get(serie, 0)
+                if total < deja:  # le compteur est reparti : c'est une nouvelle série, on ne perd pas le don
+                    deja = 0
                 n = total - deja
-                self.series[serie] = max(total, deja)
+                self.series[serie] = total
+                if prendre(e, 'repeat_end'):
+                    del self.series[serie]
                 if len(self.series) > 500:
                     self.series.popitem(last=False)
             else:
@@ -75,6 +120,22 @@ class Traducteur:
             return {'type': 'cadeau', 'nom': nom, 'pieces': nombre(prendre(g, 'diamond_count')), 'nombre': n,
                     'cadeau': str(prendre(g, 'name', 'gift_name', defaut=''))} if n > 0 else None
         return None
+
+
+def secourir(c, tr, GiftEvent):
+    lire = c._parse_webcast_response_message
+
+    async def lire_aussi(webcast_response, webcast_response_message):
+        m, r = webcast_response_message, await lire(webcast_response=webcast_response, webcast_response_message=webcast_response_message)
+        if m is not None and m.method == 'WebcastGiftMessage' and not any(isinstance(x, GiftEvent) for x in r):
+            try:
+                e = tr.lire('cadeau', don_de_secours(m.payload))
+                if e:
+                    dire(e=e)
+            except Exception:
+                pass
+        return r
+    c._parse_webcast_response_message = lire_aussi
 
 
 async def suivre(pseudo):
@@ -100,6 +161,7 @@ async def suivre(pseudo):
 
         for cl, genre in genres.items():
             brancher(cl, genre)
+        secourir(c, tr, GiftEvent)
 
         async def ok(_):
             nonlocal relie, rates

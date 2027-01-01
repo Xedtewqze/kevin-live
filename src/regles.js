@@ -12,7 +12,7 @@ export const MOTS = { ville: ['cours'], devoirs: ['fait'], dragon: ['energie'], 
 export const SURPRISES = [['mere', 42], ['copain', 18], ['geant', 14], ['ressort', 13], ['pluie', 13]];
 const simple = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 export class Partie {
-  constructor(signal = () => {}, alea = Math.random, record = 0, victoires = 0) { this.signal = signal; this.alea = alea; this.record = record; this.victoires = victoires; this.scores = new Map(); this.niveau = 1; this.abonnes = 0; this.parties = 0; this.danse = null; this.recharge = { allo: 0, soleil: 0 }; this.nouvelle(); }
+  constructor(signal = () => {}, alea = Math.random, record = 0, victoires = 0) { this.signal = signal; this.alea = alea; this.record = record; this.victoires = victoires; this.scores = new Map(); this.niveau = 1; this.abonnes = 0; this.parties = 0; this.gardes = []; this.danse = null; this.recharge = { allo: 0, soleil: 0 }; this.nouvelle(); }
   nouvelle() { const M = REGLES.milieu; this.ordre = ['ville', ...[0, 1, 2].map(i => M[(this.parties + i) % M.length]), 'mamie']; this.parties++; this.vies = REGLES.vies; this.t = 0; this.pardon = this.dit = -99; this.elan = 0.6; this.scores.clear(); this.recordBattu = false; this.repartir(0); this.signal('debut'); }
   repartir(distance) { this.phase = 'course'; this.danse = null; this.avance = REGLES.depart; this.distance = distance; this.turbo = this.fonce = this.papa = this.geant = this.pluie = this.fete = 0; this.meres = []; this.prochaineRuee = 26; this.monde = this.mondeA(distance); this.monstre = null; this.prochainMonstre = 6; this.nouvellePorte(distance + REGLES.premierePorte); }
   nouvellePorte(pos) { if (Math.floor(pos / REGLES.monde) !== Math.floor((pos - REGLES.porte) / REGLES.monde)) pos = Math.floor(pos / REGLES.monde) * REGLES.monde + REGLES.premierePorte; this.porte = { pos, votes: new Map(), piege: this.alea() < 0.5 ? 1 : 2, choix: 0, ouverte: false }; }
@@ -30,7 +30,7 @@ export class Partie {
     if (e.type === 'abonne') { this.abonnes++; if (this.phase !== 'course') return;
       if (this.abonnes % REGLES.objectif === 0) { this.fete = Math.max(this.fete, 11); this.meres = []; this.gagner(12); this.signal('fete', { nom }); return; }
       const k = this.surprise(); if (k === 'mere') this.meres.push({ nom, reste: 45 }); if (k === 'copain') this.gagner(5); if (k === 'geant') this.geant = 9; if (k === 'ressort') this.gagner(10); if (k === 'pluie') this.pluie = 6; this.signal('abonne', { nom, effet: k }); return; }
-    if (this.phase !== 'course') return;
+    if (this.phase !== 'course') { if (e.type === 'cadeau' && this.gardes.length < 200) this.gardes.push(e); return; }   // un don n'est jamais perdu : il agit dès que Kevin recourt
     if (e.type === 'partage') { this.gagner(6); this.signal('partage', { nom }); }
     if (e.type === 'like') { const n = Math.min(50, e.nombre || 1), g = 0.34 * n / (1 + this.elan * 0.45); this.gagner(g); this.brut = (this.brut || 0) + g; this.scores.set(nom, (this.scores.get(nom) || 0) + n); this.signal('like', { nom, g }); }
     if (e.type === 'chat') { const t = simple(e.texte);
@@ -45,6 +45,7 @@ export class Partie {
       this.scores.set(nom, (this.scores.get(nom) || 0) + (e.pieces || 1) * 5 * n); this.signal('cadeau', { nom, cle: c.cle, mere }); }
   }
   pas(dt) {
+    if (this.phase === 'course' && this.gardes.length) for (const e of this.gardes.splice(0)) this.recevoir(e);
     this.t += dt; for (const k in this.recharge) this.recharge[k] = Math.max(0, this.recharge[k] - dt);
     if (this.danse && this.phase === 'course') { this.brut = 0; const f = this.danse; f.reste -= dt; if (f.reste <= 0) { this.danse = null; for (const k in this.recharge) this.recharge[k] = Math.max(this.recharge[k], k === f.cle ? DANSES.recharge : DANSES.pause); this.signal('finDanse'); } return; }   // la poursuite est en pause
     if (this.phase === 'attrape') { this.pause -= dt; if (this.pause <= 0) { if (this.vies > 0) { this.repartir(this.numero(this.distance) * REGLES.monde); this.signal('reprise', { vies: this.vies }); } else this.nouvelle(); } return; }

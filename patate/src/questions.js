@@ -2,7 +2,7 @@
 //  - q : « question|bonne réponse|fausse|fausse|fausse »
 //  - t : [modèle, « clé=réponse, clé=réponse… »] ; les fausses réponses sont tirées parmi les autres réponses du même tableau
 // Pas de réponse « 1 » à « 4 » (confusion avec les numéros des spatules), réponses courtes (deux lignes de 14 lettres au plus).
-import { PLUS } from './themes-plus.js'; import { OQDB } from './themes-oqdb.js';
+import { PLUS } from './themes-plus.js'; import { OQDB } from './themes-oqdb.js'; import { ENCORE } from './themes-encore.js'; import { OQDB2 } from './themes-oqdb2.js';
 export const THEMES = {
   foot: { nom: 'FOOT', mots: /foot|ballon|soccer/, t: [
     ['Dans quel pays joue ce club : # ?', 'le Real Madrid=Espagne, la Juventus=Italie, le Bayern=Allemagne, Liverpool=Angleterre, Benfica=Portugal, l’Ajax=Pays-Bas, l’OM=France, le Celtic=Écosse, Galatasaray=Turquie, Boca Juniors=Argentine, Flamengo=Brésil, Anderlecht=Belgique, Dortmund=Allemagne, le FC Porto=Portugal, l’Olympiakos=Grèce, le Wydad=Maroc, Al Ahly (Le Caire)=Égypte, River Plate=Argentine, Fenerbahçe=Turquie, le PSV Eindhoven=Pays-Bas, Naples=Italie, Arsenal=Angleterre, le FC Séville=Espagne, Santos=Brésil'],
@@ -106,10 +106,17 @@ const propre = (x) => x.replace(/ +$/, '').trim();
 // Les thèmes ajoutés rejoignent ceux d'ici, chacun avec ses questions d'OpenQuizzDB s'il en a
 export const DEBUT = Object.keys(THEMES);   // les 17 thèmes de départ, plus fréquents dans une manche ordinaire
 for (const [c, p] of Object.entries(PLUS)) THEMES[c] = { nom: p.nom, mots: p.mots, t: [...(p.de || []).map(([a, i]) => THEMES[a].t[i]), ...(p.t || [])], q: [...(p.q || []), ...(OQDB[c] || [])], repris: !p.t && !p.q && !OQDB[c] };
+for (const [c, p] of Object.entries(ENCORE)) { const T = THEMES[c] ||= { nom: p.nom, mots: p.mots, t: [], q: [] }; if (p.fab) { T.fab = p.fab; continue; } T.envers = (p.envers || []).map(([a, i, m]) => [m, THEMES[a].t[i][1]]); T.t = [...(T.t || []), ...(p.t || [])]; T.q = [...(T.q || []), ...(p.q || [])]; }
+for (const [c, q] of Object.entries(OQDB2)) THEMES[c].q = [...(THEMES[c].q || []), ...q];
+// une réponse tient sur deux lignes de 15 lettres au plus
+const tient = (r) => { const w = r.split(' '); let b = r.length; for (let k = 1; k < w.length; k++) b = Math.min(b, Math.max(w.slice(0, k).join(' ').length, w.slice(k).join(' ').length)); return b <= 15; };
+// la même question posée autrement dans un autre thème : on n'en garde qu'une
+const REDITES = new Set(['Combien de joueurs par équipe au foot ?', 'L’animal sur le maillot de la France ?', 'Le fleuve d’Égypte ?', 'Quel pays a sur son drapeau une feuille d’érable ?', 'La région de Rennes et Brest ?', 'Quelle ville est la capitale et la plus grande ville du Japon ?', 'Dans quelle ville peut-on admirer la Petite Sirène sur son rocher ?', 'Dans quel pays est les pyramides de Gizeh ?', 'Combien d’anneaux sur le drapeau olympique ?', 'Un essai vaut…', 'Quelle médaille obtient un sportif arrivé deuxième d’une épreuve aux JO ?', 'Le sport de Teddy Riner ?', 'Le sport de Léon Marchand ?', 'Combien de joueurs dans une équipe de volley ?', 'Combien de joueurs dans une équipe de handball ?', 'Combien de joueurs au rugby à XV ?', 'Dans quel sport fait-on un strike avec des quilles ?', 'L’os le plus long ?', 'La plus proche du Soleil ?', 'La planète aux grands anneaux ?', 'La planète rouge ?', 'La Terre met combien de temps à tourner sur elle-même ?', 'Combien de dents a un adulte, sagesse comprise ?', 'Combien de dents a un adulte ?', 'Quel est le symbole chimique du fer, présent dans la nature sous forme pure ?', 'Qui était le Roi-Soleil ?', 'Le roi qu’on appelait le Roi-Soleil ?', 'Qui était la Pucelle d’Orléans ?', 'La prison prise le 14 juillet 1789 ?', 'Du haut de ses 1 281 mètres, quel volcan a englouti la cité de Pompéi ?', 'Dans quel pays est né Nelson Mandela ?', 'Dans quel pays est né Gandhi ?', 'Dans quel pays est né Mozart ?', 'Dans quelle école de sorcellerie Harry Potter a-t-il suivi ses enseignements ?', 'Qui prépare la potion magique ?', 'Qui est l’ennemi de les Schtroumpfs ?', 'Dans Minecraft, la dimension du feu ?', 'Le grand boss de l’End dans Minecraft ?', 'Le métier de Mario ?', 'Combien de joueurs au départ d’une partie classique ?', 'Le studio qui a créé Fortnite ?', 'Le studio qui fait les GTA ?', 'Combien de pattes a une mouche ?', 'Quel pays a inventé la K-pop ?']);
 // Prépare un thème : liste de [question, bonne réponse, fausses réponses possibles]
 export function paquet(cle) {
   const T = THEMES[cle], L = (T.q || []).map(x => { const [q, ...r] = x.split('|'); return [propre(q), r[0], r.slice(1)]; });
   for (const [m, d] of T.t || []) { const P = d.split(/, (?=[^=]+=)/).map(x => { const i = x.lastIndexOf('='); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }), R = [...new Set(P.map(p => p[1]))]; for (const [k, r] of P) L.push([m.replace('#', k), r, R.filter(x => x !== r)]); }
-  return L;
+  for (const [m, d] of T.envers || []) { const P = d.split(/, (?=[^=]+=)/).map(x => { const i = x.lastIndexOf('='); return [x.slice(i + 1).trim(), x.slice(0, i).trim()]; }).filter(([k, r], _, A) => tient(r) && A.filter(a => a[0] === k).length === 1), R = P.map(p => p[1]); for (const [k, r] of P) L.push([m.replace('#', k), r, R.filter(x => x !== r)]); }
+  const vu = new Set(); return L.filter(([q]) => !REDITES.has(q) && !vu.has(q) && vu.add(q));
 }
 export const CLES = Object.keys(THEMES), BANQUE = Object.fromEntries(CLES.map(c => [c, paquet(c)])), TOTAL = CLES.reduce((n, c) => n + (THEMES[c].repris ? 0 : BANQUE[c].length), 0);

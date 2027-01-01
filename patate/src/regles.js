@@ -9,6 +9,8 @@ export const REGNE = 5, REGNE_GAGNANT = 3, SERIE_THEME = 10, SERIE_FINALE = 6;  
 export const GRACE = 4, ABSENCE = 2;   // une patate cuite saute 2 manches puis revient toute seule (sauf en mort subite)
 export const T = { theme: 50, contre: 14, salon: 22, choix: 24, quiz: 5, suspense: 2.6, chute: 3.4, fin: 9 };
 export const MAX = 64, ROBOTS = 14, FINALE = 4, LIKES_BOUCLIER = 40, JAUGE = 120, TITRES = ['Petite patate', 'Patate douce', 'Bonne patate', 'Grosse patate', 'Patate dorée', 'Patate royale', 'Légende'], SEUILS = [0, 60, 180, 400, 800, 1500, 3000];
+const JOUR = 24 * 60;   // en minutes
+const empreinte = (q, r) => { let h = 5381; for (const c of q + '|' + r) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
 export const TYPES = { une: 'UNE COULEUR TOMBE', deux: 'DEUX COULEURS TOMBENT', seule: 'UNE SEULE COULEUR SURVIT', pleine: 'LA PLUS REMPLIE TOMBE', quiz: 'QUESTION', contre: 'SEUL CONTRE TOUS' };
 export const niveau = (xp) => { let n = 0; while (n + 1 < SEUILS.length && xp >= SEUILS[n + 1]) n++; return n; };
 export const simple = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ');
@@ -31,8 +33,8 @@ export function lireTheme(t) {
   const D = SERRES.map(x => ecart(nu, x)), m = Math.min(...D); return m <= (nu.length > 7 ? 2 : 1) ? CLES[D.indexOf(m)] : null;
 }
 export class Partie {
-  constructor(ev = () => {}, { hasard = Math.random, stock = {} } = {}) {
-    this.ev = ev; this.r = hasard; this.stock = stock; this.joueurs = new Map(); this.partie = 0; this.jauge = 0; this.but = JAUGE; this.tJauge = 0; this.tBaisse = 90; this.temps = 0; this.nRobot = 0; this.paquets = {}; this.roi = null; this.futurRoi = null; this.theme = null; this.menu = null; this.maitre = null; this.contre = null; this.tempete = null; this.attente = []; this.reine = null; this.votes = [0, 0, 0, 0]; this.manche = 0; this.type = 'une'; this.quiz = null; this.tombent = []; this.salon();
+  constructor(ev = () => {}, { hasard = Math.random, stock = {}, memoire = {}, heure = null } = {}) {
+    this.ev = ev; this.r = hasard; this.stock = stock; this.joueurs = new Map(); this.partie = 0; this.jauge = 0; this.but = JAUGE; this.tJauge = 0; this.tBaisse = 90; this.temps = 0; this.nRobot = 0; this.memoire = memoire; this.heure = heure || (() => this.temps / 60); this.roi = null; this.futurRoi = null; this.theme = null; this.menu = null; this.maitre = null; this.contre = null; this.tempete = null; this.attente = []; this.reine = null; this.votes = [0, 0, 0, 0]; this.manche = 0; this.type = 'une'; this.quiz = null; this.tombent = []; this.salon();
   }
   tous() { return [...this.joueurs.values()]; } get vivants() { return this.tous().filter(j => j.vivant); } get vrais() { return this.tous().filter(j => !j.robot); }
   get finale() { return this.partie % FINALE === 0; } get avantFinale() { return (FINALE - this.partie % FINALE) % FINALE; } get subite() { return this.enJeu && this.manche > SUBITE; } get enJeu() { return ['theme', 'choix', 'suspense', 'chute'].includes(this.phase); } get frites() { return this.vrais.filter(j => !j.vivant && !j.roi); }
@@ -80,11 +82,14 @@ export class Partie {
   retirerVote(j) { if (this.type !== 'quiz') this.votes[j.vote]--; j.vote = -1; }
   robots() { const veut = Math.max(0, ROBOTS - this.vrais.length), R = this.tous().filter(j => j.robot); for (let i = R.length; i < veut; i++) this.creer('Robot ' + (this.nRobot % 99 + 1), true); if (this.phase === 'salon') for (let i = veut; i < R.length; i++) this.retirer(R[i]); }
   choisirType() { const v = this.vivants, n = this.manche; if (this.contre) return 'contre'; if (this.theme?.reste) return 'quiz'; if (n === 1) return 'une'; if (n > SUBITE + 1 || (this.vrais.length && !this.roi && !v.some(j => !j.robot) && !this.vrais.some(j => this.vaRevenir(j)))) return 'seule'; if (v.length <= 4) return this.type === 'deux' && !this.roi ? 'quiz' : 'deux'; const s = ['une', 'une', 'quiz', 'quiz', 'quiz', 'deux', 'deux', 'pleine', 'pleine', ...(n > 3 ? ['seule'] : [])].filter(x => (x !== this.type || x === 'une') && !(this.roi && (x === 'quiz' || x === 'pleine'))); return s[this.de(s.length)]; }
-  question(cle) {   // chaque thème est un paquet de cartes mélangé : pas de répétition avant d'en avoir fait le tour
-    let q, bonne, f; if (!cle) { const L = this.r() < 0.5 ? DEBUT : CLES; do cle = L[this.de(L.length)]; while (cle === this.dernierTheme || THEMES[cle].repris); this.dernierTheme = cle; }
-    if (THEMES[cle].fab) [q, bonne, f] = THEMES[cle].fab((n) => this.de(n)); else {
-      const B = BANQUE[cle]; let P = this.paquets[cle]; if (!P?.length) { P = this.paquets[cle] = B.map((_, i) => i); for (let i = P.length - 1; i > 0; i--) { const k = this.de(i + 1); [P[i], P[k]] = [P[k], P[i]]; } } [q, bonne, f] = B[P.pop()]; f = [...f]; while (f.length > 3) f.splice(this.de(f.length), 1); }
-    const r = [bonne, ...f]; for (let i = 3; i > 0; i--) { const k = this.de(i + 1); [r[i], r[k]] = [r[k], r[i]]; } return { q, reponses: r, bonne: r.indexOf(bonne), theme: THEMES[cle].nom };
+  // une question posée ne revient pas avant 24 h, même si la page est rechargée
+  posee(q, r) { const t = this.memoire[empreinte(q, r)]; return t !== undefined && this.heure() - t < JOUR; }
+  neuves(cle) { return BANQUE[cle].filter(([q, r]) => !this.posee(q, r)); }
+  question(cle) {   // on pioche parmi les questions pas encore posées : pas de répétition avant d'en avoir fait le tour
+    let q, bonne, f; const libre = !cle; if (libre) { for (let i = 0; i < 40; i++) { const L = this.r() < 0.5 ? DEBUT : CLES; cle = L[this.de(L.length)]; if (cle !== this.dernierTheme && !THEMES[cle].repris && (THEMES[cle].fab || this.neuves(cle).length)) break; } this.dernierTheme = cle; }
+    if (THEMES[cle].fab) { for (let i = 0; i < 30; i++) { [q, bonne, f] = THEMES[cle].fab((n) => this.de(n)); if (!this.posee(q, bonne)) break; } } else {
+      let P = this.neuves(cle); if (!P.length) { const age = ([a, b]) => this.memoire[empreinte(a, b)] || 0, t = BANQUE[cle].map(age).sort((a, b) => a - b)[Math.floor(BANQUE[cle].length / 4)]; P = BANQUE[cle].filter(x => age(x) <= t); } [q, bonne, f] = P[this.de(P.length)]; f = [...f]; while (f.length > 3) f.splice(this.de(f.length), 1); }
+    this.memoire[empreinte(q, bonne)] = this.heure(); const r = [bonne, ...f]; for (let i = 3; i > 0; i--) { const k = this.de(i + 1); [r[i], r[k]] = [r[k], r[i]]; } return { q, reponses: r, bonne: r.indexOf(bonne), theme: THEMES[cle].nom };
   }
   choix() {
     this.phase = 'choix'; if (this.roi && !this.theme) { if (this.roi.reste <= 0) this.descendre('fini'); else { this.roi.reste--; this.roi.fait++; } } if (this.roi) this.roi.ordre = -1;
@@ -126,8 +131,9 @@ export class Partie {
     else if (e.type === 'partage') { j.bouclier = true; this.gagner(j, 20); this.ev('partage', { j }); }
   }
   cadeau(j, p) {
-    const k = POUVOIRS.find(x => p >= x[0])[1]; j.bouclier = true; if (p >= 5) j.or = true; if (p >= 30) j.geant = true;
-    if (j.slot < 0) { const f = p >= 30 && [...this.frites, ...this.vrais].find(x => x.slot >= 0 && !x.or && !x.roi); if (f) { f.vivant = false; j.slot = f.slot; f.slot = -1; this.ev('sort', { j: f }); this.ev('entre', { j }); } }
+    // une série de petits dons s'additionne : 5 roses de suite valent un don de 5
+    const avant = this.temps - (j.donA ?? -99) < 20 ? j.cumul : 0; j.cumul = avant + p; j.donA = this.temps; const seul = POUVOIRS.find(x => p >= x[0]), serie = POUVOIRS.find(x => j.cumul >= x[0] && avant < x[0]), k = (serie && serie[0] > seul[0] ? serie : seul)[1]; j.bouclier = true; if (j.cumul >= 5) j.or = true; if (j.cumul >= 30) j.geant = true;
+    if (j.slot < 0) { const f = [...this.frites, ...(p >= 30 ? this.vrais : [])].find(x => x.slot >= 0 && !x.or && !x.roi); if (f) { f.vivant = false; j.slot = f.slot; f.slot = -1; this.ev('sort', { j: f }); this.ev('entre', { j }); } }
     if (k !== 'roi' && k !== 'legende') this.revivre(j); this.gagner(j, Math.min(200, 10 + p)); this.ev('cadeau', { j, p, k });
     if (k === 'retour') this.retour(j.nom); if (k === 'tempete') this.tempete = j.nom; if (k === 'roi') this.couronner(j, REGNE); if (k === 'legende') this.couronner(j, REGNE * 2); if (k === 'theme' || k === 'legende') this.attente.push({ k: 'theme', id: j.id }); if (k === 'contre') this.contreTous(j);
   }
@@ -149,5 +155,7 @@ export class Partie {
   }
   classement(n = 3) { return this.vrais.filter(j => j.pts > 0).sort((a, b) => b.pts - a.pts).slice(0, n); }
 }
+// garde les questions des dernières 24 h
+export function rafraichir(memoire, heure) { for (const k in memoire) if (!(heure - memoire[k] < JOUR && memoire[k] <= heure)) delete memoire[k]; return memoire; }
 // garde seulement les joueurs les plus récents, pour ne pas remplir la mémoire de l'appareil
 export function alleger(stock, max = 2000) { const k = Object.keys(stock); if (k.length <= max) return stock; return Object.fromEntries(k.map(x => [x, stock[x]]).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).slice(0, max)); }
