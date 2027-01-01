@@ -66,7 +66,7 @@ async function filmer() {
   return { v, l, h, son, sortie: new MediaStream([v, ...d.stream.getAudioTracks()]), fermer: () => { f.getTracks().forEach(t => t.stop()); audio.close(); } };
 }
 const FORMATS = ['avc1.4d0028', 'avc1.640028', 'avc1.42e028', 'h264'].map(c => `video/x-matroska;codecs=${c},opus`);
-const debitDe = () => Math.round(Math.max(2.5e6, Math.min(6e6, flux.l * flux.h * 4.3)) / 1e5) * 1e5;
+const debitDe = () => Math.round(Math.max(3e6, Math.min(6e6, flux.l * flux.h * 5.8)) / 1e5) * 1e5;
 async function ouvrir(debit, essai) {
   const type = FORMATS.find(t => MediaRecorder.isTypeSupported(t)); if (!type) throw Error('Ce Chrome ne sait pas faire de vidéo H.264.');
   const r = await api('/debut', { method: 'POST', body: JSON.stringify(essai ? { essai } : { url: $('url').value, cle: $('cle').value }) }), j = await r.json();
@@ -88,7 +88,9 @@ $('go').onclick = async () => {
   try {
     flux = await filmer(); enLive = true; for (const i of ['quel', 'ou', 'url', 'cle', 'qualite', 'plein']) $(i).disabled = true;
     dire('J’essaie la qualité sur ton Chromebook… (7 secondes)'); let ips = await essayer();
-    if (ips < 24 && flux.l > 720) { dire('Un peu lourd, j’essaie en 720p…'); await flux.v.applyConstraints({ width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: 30 }).catch(() => {}); flux.l = 720; flux.h = 1280; await attendre(800); ips = await essayer(); }
+    flux.note = '';
+    // on descend marche par marche, et on garde la plus grande image qui reste fluide
+    for (const l of [900, 810, 720]) { if (!enLive || ips >= 24) break; if (flux.l < l * 1.05) continue; const h = l * 16 / 9, trop = `${flux.l} × ${flux.h} : ${Math.round(ips)} images/s, trop lent`; dire(`${trop}.\nJ’essaie ${l} × ${h}…`); await flux.v.applyConstraints({ width: { ideal: l }, height: { ideal: h }, frameRate: 30 }).catch(() => {}); flux.l = l; flux.h = h; flux.note = trop; await attendre(800); ips = await essayer(); }
     try { veille = await navigator.wakeLock.request('screen'); } catch {}
     if (enLive) { $('go').disabled = false; $('go').textContent = 'Arrêter tout de suite'; $('finir').hidden = false; diffuser(ips); }
   } catch (e) { if (flux === null && $('go').textContent !== 'Arrêter tout de suite' && !enLive && $('info').className === 'mal') return; arreter(e.name === 'NotAllowedError' ? 'Tu as refusé le partage. Recommence et choisis « Autoriser ».' : e.message, 'mal'); }
@@ -103,7 +105,7 @@ async function diffuser(ips) {
       if (e.fini || e.id !== session) { raison = 'coupure'; break; }
       const t = performance.now(), n = avant ? (e.images - avant.i) / (t - avant.t) * 1000 : 0; if (!avant || t - avant.t > 4000) avant = { i: e.images, t }; else if (n) ips = n;
       plein = e.attente > debit / 8 * 4 ? plein + 1 : 0; if (e.trop || plein > 6) { raison = 'lent'; break; }
-      if (e.connecte && e.images > 30) { reussi = true; if (e.images > 900) rates = 0; const s = Math.floor((Date.now() - debut) / 1000), f = await envoyees(); dire(`EN LIVE depuis ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}\nImage : ${f}, ${Math.round(ips)} images/s\nDébit : ${(debit / 1e6).toFixed(1)} Mb/s${moi.son ? '' : '\nAttention : le son n’est pas partagé.'}${ips < 22 ? (moi.l > 720 ? '\nÇa rame : arrête et choisis 720p.' : '\nÇa rame : ferme les autres onglets et applis.') : ''}`, moi.son && ips >= 22 ? 'bon' : ''); }
+      if (e.connecte && e.images > 30) { reussi = true; if (e.images > 900) rates = 0; const s = Math.floor((Date.now() - debut) / 1000), f = await envoyees(); dire(`EN LIVE depuis ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}\nImage : ${f}, ${Math.round(ips)} images/s\nDébit : ${(debit / 1e6).toFixed(1)} Mb/s${moi.note ? '\nEssai en ' + moi.note : ''}${moi.son ? '' : '\nAttention : le son n’est pas partagé.'}${ips < 22 ? (moi.l > 720 ? '\nÇa rame : arrête et choisis 720p.' : '\nÇa rame : ferme les autres onglets et applis.') : ''}`, moi.son && ips >= 22 ? 'bon' : ''); }
     }
     if (!enLive || flux !== moi) return; await fermer().catch(() => {}); if (!enLive || flux !== moi) return;
     if (raison === 'lent') { if (debit <= 1.5e6) return arreter('Ta connexion est trop lente pour faire un live. Rapproche-toi de la box.', 'mal'); debit = Math.max(1.5e6, debit * 0.7); dire('Connexion trop lente : je baisse un peu le débit et je reprends.'); await attendre(1000); continue; }
