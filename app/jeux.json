@@ -1,5 +1,6 @@
 [
   { "nom": "Kevin fuit sa mère", "dossier": "" },
   { "nom": "Sauve ta patate", "dossier": "patate/" },
-  { "nom": "Cap Corail", "dossier": "cap/" }
+  { "nom": "Cap Corail", "dossier": "cap/" },
+  { "nom": "Cours, Léo !", "dossier": "leo/" }
 ]

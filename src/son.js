@@ -1,6 +1,6 @@
 // Son : musique de poursuite et bruitages fabriqués en direct, plus les phrases du narrateur (voix/*.mp3).
 let A = null, M, V, bruit; const voix = {}, dernier = {}; let file = [], parle = false, prochain = 0, pas = 0, monde = 'ville', tension = 0, coupe = false;
-const PHRASES = ['debut', 'suivre', 'suivre2', 'objectif', 'presque', 'derniere', 'adieu', 'proche', 'attrape', 'portes', 'piege', 'bonne', 'devoirs', 'ville', 'record', 'nom', 'papa', 'abonne', 'noir', 'rire', 'mamie', 'gagne', 'mere2', 'geant', 'vie', 'fete', 'dragon', 'ressort', 'allo', 'soleil'];
+const PHRASES = ['debut', 'suivre', 'suivre2', 'objectif', 'presque', 'derniere', 'adieu', 'proche', 'attrape', 'tenu', 'libere', 'portes', 'piege', 'bonne', 'devoirs', 'ville', 'record', 'nom', 'papa', 'abonne', 'noir', 'rire', 'mamie', 'gagne', 'mere2', 'geant', 'vie', 'fete', 'dragon', 'ressort', 'allo', 'soleil'];
 export function demarrer() {
   if (A) { A.resume(); return; } try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   A = new (window.AudioContext || window.webkitAudioContext)(); const c = A.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 5; c.connect(A.destination); M = A.createGain(); M.gain.value = 0.30; M.connect(c); V = A.createGain(); V.gain.value = 1.25; V.connect(c); A.sortie = c;
