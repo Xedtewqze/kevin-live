@@ -1,6 +1,6 @@
 // Son : musique et bruitages fabriqués en direct, plus les phrases du présentateur (voix/*.mp3).
 let A = null, M, V, S, bruit, coupe = false, file = [], parle = false, prochain = 0, pas = 0, mode = 'salon', tension = 0; const voix = {}, dernier = {}, frein = {};
-const PHRASES = ['debut', 'suivre', 'suivre2', 'objectif', 'presque', 'derniere', 'adieu', 'choix', 'chute', 'deux', 'seule', 'pleine', 'quiz', 'trois', 'gagne', 'egalite', 'prochaine', 'frites', 'dodo', 'abonne', 'cadeau', 'retour', 'tapote', 'finale', 'serie', 'seul', 'roi', 'ordre', 'revolution', 'contre', 'theme', 'vote', 'tempete', 'maitre'], FOND = 0.3;
+const PHRASES = ['debut', 'revivre', 'revivre2', 'revivre3', 'cadeaux1', 'cadeaux2', 'cadeaux3', 'cadeaux4', 'suivre', 'suivre2', 'objectif', 'presque', 'derniere', 'adieu', 'choix', 'chute', 'deux', 'seule', 'pleine', 'quiz', 'trois', 'gagne', 'egalite', 'prochaine', 'frites', 'dodo', 'abonne', 'cadeau', 'retour', 'tapote', 'finale', 'serie', 'seul', 'roi', 'ordre', 'revolution', 'contre', 'theme', 'vote', 'tempete', 'maitre'], FOND = 0.3;
 export function demarrer() {
   if (A) { A.resume(); return; } try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   A = new (window.AudioContext || window.webkitAudioContext)(); S = A.createDynamicsCompressor(); S.threshold.value = -14; S.ratio.value = 5; S.connect(A.destination); M = A.createGain(); M.gain.value = coupe ? 0 : FOND; M.connect(S); V = A.createGain(); V.gain.value = 1.3; V.connect(S);
@@ -11,6 +11,7 @@ export function demarrer() {
 export function dire(p, repos = 12) { if (!A || !voix[p]) return false; const t = A.currentTime; if (t - (dernier[p] ?? -999) < repos || file.length > 1) return false; dernier[p] = t; file.push(p); if (!parle) suivant(); return true; }
 export const occupe = () => parle;
 function suivant() { const p = file.shift(); if (!p) { parle = false; M.gain.setTargetAtTime(coupe ? 0 : FOND, A.currentTime, 0.25); return; } parle = true; M.gain.setTargetAtTime(coupe ? 0 : 0.11, A.currentTime, 0.06); const s = A.createBufferSource(); s.buffer = voix[p]; s.connect(V); s.onended = suivant; s.start(); }
+export const libre = () => !parle && !file.length;
 export const regler = (m, t) => { mode = m; tension = t; }; export function muet(b) { coupe = b; if (A) M.gain.value = b ? 0 : FOND; }
 const env = (g, t, a, d, v) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }, hz = (n) => 440 * 2 ** ((n - 69) / 12);
 function note(f, t, d, type, v, dst = M, f2) { const o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); env(g, t, 0.006, d, v); o.connect(g); g.connect(dst); o.start(t); o.stop(t + d + 0.05); }

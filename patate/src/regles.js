@@ -9,6 +9,8 @@ export const REGNE = 5, REGNE_GAGNANT = 3, SERIE_THEME = 10, SERIE_FINALE = 6;  
 export const GRACE = 4, ABSENCE = 2;   // une patate cuite saute 2 manches puis revient toute seule (sauf en mort subite)
 export const T = { theme: 50, contre: 14, salon: 22, choix: 24, quiz: 5, suspense: 2.6, chute: 3.4, fin: 9 };
 export const MAX = 64, ROBOTS = 14, FINALE = 4, LIKES_BOUCLIER = 40, JAUGE = 120, TITRES = ['Petite patate', 'Patate douce', 'Bonne patate', 'Grosse patate', 'Patate dorée', 'Patate royale', 'Légende'], SEUILS = [0, 60, 180, 400, 800, 1500, 3000];
+// pseudos inventés des robots qui remplissent la partie (ils gardent leur antenne, et ne comptent jamais dans les classements)
+const PSEUDOS = ['FriteFolle', 'PatateDu59', 'ChipsMaster', 'Puree_Royale', 'MisterFrite', 'PatatoZ', 'Croustillo', 'SuperTuber', 'MayoBoy', 'Ketchup_77', 'LaGrosseFrite', 'Patatator', 'GratinGamer', 'Frito_Lito', 'Potatoes_X', 'DocteurPatate', 'Raclette38', 'ChipsetteTV', 'Roi_du_Sel', 'PatateVolante', 'FriteTurbo', 'BarbeQ', 'TartiFlex', 'MiniFrite', 'Croquetto', 'PatateNinja', 'Huile_Chaude', 'RostiGang'];
 const JOUR = 24 * 60;   // en minutes
 const empreinte = (q, r) => { let h = 5381; for (const c of q + '|' + r) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
 export const TYPES = { une: 'UNE COULEUR TOMBE', deux: 'DEUX COULEURS TOMBENT', seule: 'UNE SEULE COULEUR SURVIT', pleine: 'LA PLUS REMPLIE TOMBE', quiz: 'QUESTION', contre: 'SEUL CONTRE TOUS' };
@@ -56,7 +58,7 @@ export class Partie {
   gagner(j, n) { if (j.robot) return; if (this.finale) n *= 2; const a = niveau(j.xp); j.xp += n; j.pts += n; this.stock[j.id] = { x: j.xp, g: j.gains, t: Date.now() }; const b = niveau(j.xp); if (b > a) this.ev('niveau', { j, n: b }); }
   // ---------- phases
   salon() {
-    this.partie++; if (this.theme && (!this.theme.reste || !this.theme.par)) this.theme = null; this.phase = 'salon'; this.reste = T.salon; this.manche = 0; this.votes = [0, 0, 0, 0]; this.tombent = []; this.quiz = null; this.deja = false;
+    this.partie++; if (this.theme && (!this.theme.reste || !this.theme.par)) this.theme = null; this.phase = 'salon'; this.reste = T.salon; this.manche = 0; this.votes = [0, 0, 0, 0]; this.tombent = []; this.quiz = null; this.retourDu = false;
     for (const j of this.tous()) { if (j.robot || this.temps - j.vu > 150) { if (j.roi) { this.roi = null; j.roi = false; } if (this.futurRoi === j.id) this.futurRoi = null; this.retirer(j); continue; } if (j.slot < 0) j.slot = this.place(true); Object.assign(j, { vivant: j.slot >= 0 && !j.roi, reviendra: false, rep: true, dort: 0, vote: -1, or: false, geant: false, zone: this.de(4) }); }
     this.contre = this.contreApres || null; this.contreApres = this.tempete = null; this.menu = this.finale && !this.theme && !this.roi && !this.attente.some(a => a.k === 'theme') ? this.carte() : null; this.robots(); this.ev('salon', {});
     if (!this.finale && !this.roi && this.futurRoi) { const j = this.joueurs.get(this.futurRoi); this.futurRoi = null; if (j) this.couronner(j, REGNE_GAGNANT, false); }
@@ -80,7 +82,8 @@ export class Partie {
   }
   viderVotes() { this.votes = [0, 0, 0, 0]; for (const j of this.joueurs.values()) j.vote = -1; }
   retirerVote(j) { if (this.type !== 'quiz') this.votes[j.vote]--; j.vote = -1; }
-  robots() { const veut = Math.max(0, ROBOTS - this.vrais.length), R = this.tous().filter(j => j.robot); for (let i = R.length; i < veut; i++) this.creer('Robot ' + (this.nRobot % 99 + 1), true); if (this.phase === 'salon') for (let i = veut; i < R.length; i++) this.retirer(R[i]); }
+  pseudo() { const pris = new Set(this.tous().map(j => simple(j.nom))), L = PSEUDOS.filter(n => !pris.has(simple(n))); return L.length ? L[this.de(L.length)] : 'Patate ' + (this.nRobot + 1); }
+  robots() { const veut = Math.max(0, ROBOTS - this.vrais.length), R = this.tous().filter(j => j.robot); for (let i = R.length; i < veut; i++) this.creer(this.pseudo(), true); if (this.phase === 'salon') for (let i = veut; i < R.length; i++) this.retirer(R[i]); }
   choisirType() { const v = this.vivants, n = this.manche; if (this.contre) return 'contre'; if (this.theme?.reste) return 'quiz'; if (n === 1) return 'une'; if (n > SUBITE + 1 || (this.vrais.length && !this.roi && !v.some(j => !j.robot) && !this.vrais.some(j => this.vaRevenir(j)))) return 'seule'; if (v.length <= 4) return this.type === 'deux' && !this.roi ? 'quiz' : 'deux'; const s = ['une', 'une', 'quiz', 'quiz', 'quiz', 'deux', 'deux', 'pleine', 'pleine', ...(n > 3 ? ['seule'] : [])].filter(x => (x !== this.type || x === 'une') && !(this.roi && (x === 'quiz' || x === 'pleine'))); return s[this.de(s.length)]; }
   // une question posée ne revient pas avant 24 h, même si la page est rechargée
   posee(q, r) { const t = this.memoire[empreinte(q, r)]; return t !== undefined && this.heure() - t < JOUR; }
@@ -94,7 +97,7 @@ export class Partie {
   choix() {
     this.phase = 'choix'; if (this.roi && !this.theme) { if (this.roi.reste <= 0) this.descendre('fini'); else { this.roi.reste--; this.roi.fait++; } } if (this.roi) this.roi.ordre = -1;
     this.manche++; this.tombent = []; for (const j of this.vrais) if (j.reviendra || (this.manche - j.cuite > ABSENCE && this.vaRevenir(j))) { j.reviendra = false; this.revivre(j); } const seul = this.joueurs.get(this.contre); if (seul && !seul.vivant) { if (seul.roi) this.descendre('contre'); seul.vivant = true; seul.dort = 0; this.ev('revient', { j: seul }); } this.type = this.choisirType(); this.quiz = this.type === 'quiz' ? this.question(this.theme?.cle) : null; if (this.quiz && this.theme) this.theme.reste--; this.reste = this.type === 'contre' ? T.contre : T.choix + (this.quiz ? T.quiz : 0); this.votes = [0, 0, 0, 0]; this.tombent = []; this.robots();
-    for (const j of this.joueurs.values()) { j.rep = false; j.vote = -1; j.prevu = j.robot ? 1.5 + this.r() * (this.reste - 3) : -1; } this.ev('manche', { type: this.type }); if (this.orDu) this.pluieOr();
+    for (const j of this.joueurs.values()) { j.rep = false; j.vote = -1; j.prevu = j.robot ? 1.5 + this.r() * (this.reste - 3) : -1; } this.ev('manche', { type: this.type }); if (this.orDu) this.pluieOr(); if (this.retourDu) { this.retourDu = false; const F = this.frites; for (const j of F) this.revivre(j); if (F.length) this.ev('retour', { par: null, nombre: F.length }); }
   }
   suspense() { this.phase = 'suspense'; this.reste = T.suspense; const dort = []; for (const j of this.vivants) if (!j.robot) { if (j.rep) j.dort = 0; else if (++j.dort >= 2) dort.push(j); } if (this.tempete && !this.quiz && this.type !== 'contre') { for (const j of this.vivants) j.zone = this.de(4); this.ev('tempete', { par: this.tempete }); this.tempete = null; } this.tombent = this.tirer(); this.ev('suspense', { dort }); }
   tirer() {
@@ -148,7 +151,7 @@ export class Partie {
   // toujours devant l'écran, et son retour tombe avant la mort subite : on ne presse pas la fin de la partie sans lui
   vaRevenir(j) { return !j.vivant && !j.roi && j.slot >= 0 && this.temps - j.vu < 150 && j.cuite + ABSENCE < SUBITE; }
   revivre(j) { if (j.vivant || j.roi || this.subite || !this.enJeu || this.phase === 'chute' || j.slot < 0) return false; j.vivant = true; j.dort = 0; j.rep = true; const bon = [0, 1, 2, 3].filter(i => !this.tombent.includes(i)); j.zone = bon[this.de(bon.length)]; if (j.vote >= 0) this.retirerVote(j); this.ev('revient', { j }); return true; }
-  retour(par) { if (!par && this.roi && this.roi.fait >= 3) this.descendre('revolution'); const F = this.frites; if (this.phase === 'choix' && !this.deja && !this.subite && F.length) { this.deja = true; for (const j of F) this.revivre(j); this.ev('retour', { par, nombre: F.length }); } else { for (const j of this.vrais) j.bouclier = true; this.ev('boucliers', { par }); } }
+  retour(par) { if (!par && this.roi && this.roi.fait >= 3) this.descendre('revolution'); const F = this.frites; if (this.phase === 'choix' && !this.subite && F.length) { for (const j of F) this.revivre(j); this.ev('retour', { par, nombre: F.length }); } else if (!this.subite && ['suspense', 'chute'].includes(this.phase)) this.retourDu = true; else { for (const j of this.vrais) j.bouclier = true; this.ev('boucliers', { par }); } }   // jauge pleine pendant une chute : le retour se fait au début de la manche suivante
   like(e) {
     const n = Math.max(1, Math.min(200, e.nombre || 1)), j = this.joueurs.get(simple(e.nom)); if (j) { j.vu = this.temps; if (j.vivant) j.dort = 0; j.likes += n; if (j.likes >= LIKES_BOUCLIER) { j.likes %= LIKES_BOUCLIER; if (!j.bouclier) { j.bouclier = true; this.ev('bouclier', { j }); } } }
     this.jauge += n; this.ev('like', { j, n }); if (this.jauge >= this.but) { this.jauge = 0; this.but = Math.round(Math.max(80, Math.min(6000, this.but * (this.tJauge < 60 ? 1.6 : this.tJauge > 180 ? 0.8 : 1.1)))); this.tJauge = 0; this.tBaisse = 90; this.retour(null); }

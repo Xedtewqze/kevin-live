@@ -86,7 +86,7 @@ export function cuisine() {
   const joint = new THREE.Mesh(new THREE.PlaneGeometry(30, 16), new THREE.MeshStandardMaterial({ color: '#a99c86', roughness: 1 })); joint.position.set(0, 6, -13.42); G.add(joint); return G;
 }
 // ---------- le trône de frites : colonne dorée qui sort de l'huile, au fond, au milieu
-export const TRONE = [0, 3.35, -5.05];   // là où le roi s'assoit
+export const TRONE = [0, 3.1, -5.25], GRAND = 1.3;   // là où le roi s'assoit
 export function trone() {
   const G = new THREE.Group(), k = new Bati(31), or = '#ffc526', rouge = '#c3141f', z = -5.05;
   k.cy(0.95, 5.2, or, 0, 0.2, z, 0, 0, 'metal'); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; k.cy(0.09, 5, '#ffe9a0', Math.cos(a) * 0.96, 0.2, z + Math.sin(a) * 0.96, 0, 0, 'metal'); } k.cy(1.55, 0.26, or, 0, 2.62, z, 0, 0, 'metal'); k.cy(1.36, 0.3, '#fff6e6', 0, 2.82, z, 0, 0, 'brillant'); k.cy(1.22, 0.12, rouge, 0, 3, z);
@@ -96,5 +96,5 @@ export function trone() {
   for (let i = 0; i < 7; i++) k.ra(0.31, 1.75, 0.3, i % 2 ? '#fff6e6' : '#e8332c', -0.93 + i * 0.31, 4.1, z - 0.72, 0, 0.05, 'brillant'); k.ra(2.4, 0.2, 0.42, or, 0, 5, z - 0.72, 0, 0.08, 'metal');
   for (let i = 0; i < 9; i++) { const c = i - 4, h = 2.15 - Math.abs(c) * 0.2; k.dans(c * 0.235, 4.75, z - 0.74 - (i % 2) * 0.16, 0, () => k.geo(new RoundedBoxGeometry(0.27, h, 0.27, 2, 0.05), ['#ffd257', '#ffdf7e', '#f8bd3c'][i % 3], c * 0.16, h / 2, 0, 0, 0, -c * 0.085)); }
   for (const c of [-1, 1]) { k.cy(0.16, 1.7, or, c * 1.24, 4.3, z - 0.72, 0, 0, 'metal'); k.bo(0.27, '#ff3b30', c * 1.24, 5.3, z - 0.72, 1, 'brillant', true); }
-  for (const { geometry, lot } of k.fin()) { const m = new THREE.Mesh(geometry, MAT[lot]); m.castShadow = m.receiveShadow = true; G.add(m); } G.position.y = -8.4; G.visible = false; return G;
+  for (const { geometry, lot } of k.fin()) { const m = new THREE.Mesh(geometry, MAT[lot]); m.castShadow = m.receiveShadow = true; m.scale.setScalar(GRAND); m.position.set(0, TRONE[1] - 3.35 * GRAND, TRONE[2] + 5.05 * GRAND); G.add(m); } G.position.y = -8.4; G.visible = false; return G;
 }
