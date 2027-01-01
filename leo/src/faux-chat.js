@@ -1,6 +1,6 @@
 // Faux public pour les tests. En vrai live, ces événements viendront de TikTok.
 const NOMS = ['lea.bnt', 'Mathis_07', 'noah.zr', 'inès', 'Yanis93', 'chloe_x', 'TomTom', 'sarah.mlk', 'Enzo', 'lina', 'rayan_fc', 'Jade', 'Hugo_le_vrai', 'manon.d', 'Adam', 'zoé', 'kylian.b', 'Camille', 'Nino', 'Louane_', 'Mehdi', 'Emma.r', 'Sacha', 'lola'];
-const DIT = ['cours léo !!', 'mdrrr l’aspirateur', 'elle arrive', 'tapotez tous', 'ptdr sa tête', 'c’est quoi ce jeu', 'allez allez', 'TAPOTEZ', 'ma mère pareil', 'nooon', 'gauche gauche', 'on bat le record', 'disco', 'DISCO !!', 'robot', 'ROBOT'];
+const DIT = ['cours léo !!', 'mdrrr la claquette', 'elle arrive', 'tapotez tous', 'ptdr sa tête', 'c’est quoi ce jeu', 'allez allez', 'TAPOTEZ', 'ma mère pareil', 'nooon', 'gauche gauche', 'on bat le record', 'disco', 'DISCO !!', 'robot', 'ROBOT'];
 export class FauxChat {
   constructor(envoyer, partie) { this.envoyer = envoyer; this.partie = partie; this.i = 1; this.vague = 1; this.t = 0; }
   static FOULES = [['vide', 0, 0, 0, 0], ['normal', 7, 0.55, 0.03, 0.03], ['foule', 32, 1.8, 0.12, 0.08]];
