@@ -1,0 +1,1 @@
+{ "name": "Live HD", "short_name": "Live HD", "start_url": "./", "scope": "../", "display": "standalone", "orientation": "portrait", "background_color": "#15131f", "theme_color": "#15131f", "lang": "fr", "icons": [{ "src": "images/icone-512.png", "sizes": "512x512", "type": "image/png" }] }

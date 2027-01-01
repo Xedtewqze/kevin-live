@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Live HD</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Live HD"><meta name="theme-color" content="#15131f"><meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="images/icone-180.png"><link rel="icon" href="images/icone-180.png">
+<style>
+@font-face{font-family:M;font-weight:800;src:url(../polices/montserrat-latin-800-normal.woff2)}@font-face{font-family:M;font-weight:900;src:url(../polices/montserrat-latin-900-normal.woff2)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html{background:#15131f;color-scheme:dark}body{font:800 16px/1.4 M,system-ui,sans-serif;color:#fff;max-width:460px;margin:auto;min-height:100dvh;padding:calc(env(safe-area-inset-top) + 22px) 18px calc(env(safe-area-inset-bottom) + 24px)}
+h1{font-weight:900;font-size:30px;line-height:1.1}h1 i{display:inline-block;width:13px;height:13px;border-radius:50%;background:#ff3d5a;margin-right:9px;vertical-align:4px}h2{font-weight:900;font-size:22px;line-height:1.15}p,li{color:#c9c4da}
+button,input{font:inherit;color:inherit;border:0;border-radius:14px;width:100%}button{cursor:pointer}:focus-visible{outline:3px solid #ffd23a;outline-offset:2px}
+#jeux{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 24px}#jeux button{position:relative;overflow:hidden;aspect-ratio:3/4;background:#2a2639 center/cover;text-align:left;display:flex;align-items:flex-end;padding:0;border-radius:18px}#jeux span{width:100%;padding:44px 13px 13px;font-weight:900;font-size:18px;line-height:1.1;background:linear-gradient(transparent,rgba(10,8,18,.88))}#jeux button:active{transform:scale(.97)}
+.boite{background:#221f30;border-radius:18px;padding:16px;margin-top:14px}.boite h2{font-size:18px;margin-bottom:8px}ol{padding-left:22px;display:grid;gap:7px}li b{color:#fff}
+#ajout{background:#ffd23a;color:#1b1626;margin-top:16px}#ajout p{color:#1b1626}
+label{display:block;margin:16px 0 6px}input:not([type=radio]){background:#2f2a42;padding:14px;font-size:16px}input::placeholder{color:#9c95b5}form p{font-size:14px;margin-top:6px}
+.choix{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.choix label{margin:0}.choix input{position:absolute;opacity:0;width:1px}.choix span{display:block;text-align:center;padding:12px 6px;border-radius:12px;background:#2f2a42}.choix input:checked+span{background:#fff;color:#1b1626}.choix input:focus-visible+span{outline:3px solid #ffd23a}
+.go{background:#ff3d5a;padding:17px;font-weight:900;font-size:19px;margin-top:22px}.retour{background:none;padding:14px;color:#c9c4da;margin-top:6px}#mot{color:#ffb3bf;min-height:20px}
+</style>
+</head>
+<body>
+<main id="menu">
+  <h1><i></i>Live HD</h1>
+  <div id="ajout" class="boite" hidden><h2>Mets l’appli sur ton iPhone</h2><p>Dans Safari, touche Partager, puis « Sur l’écran d’accueil ». Ouvre-la ensuite avec son icône : le jeu prendra tout l’écran.</p></div>
+  <div id="jeux"></div>
+  <div class="boite"><h2>Lancer un live</h2><ol><li>Choisis ton jeu ici et ouvre-le.</li><li>Va dans TikTok : <b>+</b>, <b>LIVE</b>, <b>Jeux mobiles</b>, et lance le live.</li><li>Reviens ici et touche <b>C’est parti</b>.</li></ol></div>
+</main>
+<form id="fiche" hidden>
+  <h2 id="nom"></h2>
+  <label for="pseudo">Pseudo TikTok du live</label><input id="pseudo" placeholder="@ton_pseudo" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">
+  <div class="choix" role="radiogroup" aria-label="Lire le chat avec"><label><input type="radio" name="mode" value="euler" checked><span>Euler Stream</span></label><label><input type="radio" name="mode" value="ninja"><span>Ninja</span></label></div>
+  <div id="parEuler"><label for="cle">Clé Euler Stream</label><input id="cle" type="password" autocomplete="off"><p>Elle reste sur ce téléphone et n’est envoyée qu’à Euler Stream.</p></div>
+  <div id="parNinja" hidden><label for="session">Numéro de session Ninja</label><input id="session" type="password" autocomplete="off"><p>Ton Chromebook doit rester allumé avec Ninja ouvert sur ton live.</p></div>
+  <button class="go">Ouvrir le jeu</button><p id="mot" role="status"></p><button type="button" class="retour">Retour</button>
+</form>
+<script>
+const $ = s => document.querySelector(s), lire = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const JEUX = [['kfm', 'Kevin fuit sa mère', '', 'kevin'], ['cl', 'Cours, Léo !', 'leo/', 'leo'], ['patate', 'Sauve ta patate', 'patate/', 'patate'], ['cap', 'Cap Corail', 'cap/', 'cap']]; let jeu;
+const mode = () => $('[name=mode]:checked').value, montrer = () => { $('#parEuler').hidden = mode() !== 'euler'; $('#parNinja').hidden = mode() !== 'ninja'; }; $('.choix').onchange = montrer;
+// la clé est la même partout, le pseudo change selon le jeu (un compte par jeu)
+const partout = k => JEUX.map(j => lire(j[0] + '-' + k)).find(Boolean) || '';
+$('#jeux').append(...JEUX.map(j => { const b = document.createElement('button'), s = document.createElement('span'); b.style.backgroundImage = `url(images/${j[3]}.jpg)`; s.textContent = j[1]; b.append(s); b.onclick = () => { jeu = j; $('#nom').textContent = j[1]; $('#pseudo').value = lire(j[0] + '-pseudo'); $('#cle').value = partout('cle'); $('#session').value = partout('ninja'); $(`[name=mode][value=${partout('mode') === 'ninja' ? 'ninja' : 'euler'}]`).checked = true; montrer(); $('#mot').textContent = ''; $('#menu').hidden = true; $('#fiche').hidden = false; scrollTo(0, 0); }; return b; }));
+$('.retour').onclick = () => { $('#fiche').hidden = true; $('#menu').hidden = false; };
+$('#fiche').onsubmit = e => { e.preventDefault(); const m = mode(), p = $('#pseudo').value.trim(), c = $('#cle').value.trim(), n = $('#session').value.trim();
+  if (m === 'euler' && (!p || !c)) { $('#mot').textContent = 'Il manque le pseudo ou la clé.'; return; } if (m === 'ninja' && !n) { $('#mot').textContent = 'Il manque le numéro de session.'; return; }
+  if (p) ecrire(jeu[0] + '-pseudo', p); for (const j of JEUX) { if (c) ecrire(j[0] + '-cle', c); if (n) ecrire(j[0] + '-ninja', n); ecrire(j[0] + '-mode', m); } location.href = '../' + jeu[2] + '#live'; };
+$('#ajout').hidden = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+</script>
+</body>
+</html>
