@@ -34,6 +34,7 @@ const JETON = '__JETON__', $ = i => document.getElementById(i), attendre = ms =>
 const SITES = { restream: ['rtmp://live.restream.io/live', 'Restream : « New Stream », puis « Encoder | RTMP ». Copie la clé ici.'], tiktok: ['', 'TikTok donne une adresse et une clé pour chaque live. Copie les deux.'], youtube: ['rtmps://a.rtmps.youtube.com/live2', 'YouTube Studio : « Passer en direct », puis « Clé de stream ».'] };
 const lire = k => { try { return localStorage.getItem('livehd-' + k) || ''; } catch { return ''; } }, ecrire = (k, v) => { try { v ? localStorage.setItem('livehd-' + k, v) : localStorage.removeItem('livehd-' + k); } catch {} };
 const dire = (t, c = '') => { if ($('info').textContent !== t) $('info').textContent = t; $('info').className = c; };
+// toujours lire la réponse jusqu'au bout : sinon Chrome garde un fichier ouvert à chaque appel et la page plante après quelques minutes
 const api = (u, o = {}) => fetch(u, { ...o, headers: { 'X-Jeton': JETON } });
 
 // le cadre fait toujours 9:16 pile ; Chrome le filme en double définition, donc 540 × 960 ici donne 1080 × 1920
@@ -72,7 +73,7 @@ async function ouvrir(debit, essai) {
   if (!r.ok) throw Error(j.erreur === 'cle' ? 'Colle ta clé de stream.' : j.erreur === 'adresse' ? 'L’adresse doit commencer par rtmp:// ou rtmps://' : 'Le moteur a refusé. Relance l’appli.');
   const id = j.id; session = id; envoi = Promise.resolve();
   const e = new MediaRecorder(flux.sortie, { mimeType: type, videoBitsPerSecond: debit, audioBitsPerSecond: 160000, videoBitrateMode: 'constant', videoKeyFrameIntervalDuration: 2000 });
-  e.ondataavailable = ({ data }) => { if (data.size) envoi = envoi.then(() => api('/morceau?id=' + id, { method: 'POST', body: data })).catch(() => {}); };
+  e.ondataavailable = ({ data }) => { if (data.size) envoi = envoi.then(() => api('/morceau?id=' + id, { method: 'POST', body: data })).then(r => r.text()).catch(() => {}); };
   e.start(250); enreg = e;
 }
 async function fermer() { const e = enreg, id = session; enreg = session = null; if (e && e.state !== 'inactive') { await new Promise(r => { e.onstop = r; e.stop(); }); await Promise.race([envoi, attendre(3000)]); } if (id) return (await api('/fin?id=' + id, { method: 'POST' })).json(); }
@@ -129,9 +130,9 @@ let relie = false, num = 0, dons = ''; const auJeu = m => $('jeu').contentWindow
 $('pseudo').value = lire('pseudo'); $('pseudo').onkeydown = e => { if (e.key === 'Enter') $('relier').click(); };
 $('relier').onclick = async () => {
   const direChat = (t, c = '') => { $('chat').textContent = t; $('chat').className = c; };
-  if (relie) { relie = false; $('relier').textContent = 'Connecter'; $('pseudo').disabled = false; auJeu({ marche: false }); direChat('Chat déconnecté.'); return api('/chat/fin', { method: 'POST' }).catch(() => {}); }
+  if (relie) { relie = false; $('relier').textContent = 'Connecter'; $('pseudo').disabled = false; auJeu({ marche: false }); direChat('Chat déconnecté.'); return api('/chat/fin', { method: 'POST' }).then(r => r.text()).catch(() => {}); }
   const p = ($('pseudo').value.trim().match(/tiktok\.com\/@([\w.]+)/) || $('pseudo').value.trim().match(/^@?([\w.]+)$/) || [])[1]; if (!p || p.length < 2) return direChat('Écris ton pseudo TikTok, celui qui commence par @.', 'mal');
-  try { if (!(await api('/chat/debut', { method: 'POST', body: p })).ok) throw 0; } catch { return direChat('Le moteur ne répond pas. Relance l’appli.', 'mal'); }
+  try { const r = await api('/chat/debut', { method: 'POST', body: p }); await r.text(); if (!r.ok) throw 0; } catch { return direChat('Le moteur ne répond pas. Relance l’appli.', 'mal'); }
   $('pseudo').value = p; ecrire('pseudo', p); relie = true; num = 0; dons = ''; $('relier').textContent = 'Couper'; $('pseudo').disabled = true; let rate = 0;
   while (relie) { try { const d = await (await api('/chat?depuis=' + num)).json(); if (!relie) break; rate = 0; if (d.etat === null) throw 0; num = d.num; auJeu({ marche: true, etat: d.etat, phrase: d.phrase, evenements: d.evenements }); for (const e of d.evenements) if (e.type === 'cadeau') dons = `\nDernier don : ${e.cadeau || 'cadeau'}${e.nombre > 1 ? ' × ' + e.nombre : ''}, de ${e.nom} (${e.pieces * e.nombre} pièce${e.pieces * e.nombre > 1 ? 's' : ''})`; direChat(d.phrase + (d.etat === 'direct' ? ` (${d.num} reçus)` : '') + dons, d.etat === 'direct' ? 'bon' : d.etat === 'attente' ? '' : 'mal'); } catch { if (++rate > 8) { direChat('Le moteur ne répond plus. Relance l’appli.', 'mal'); relie = false; $('relier').textContent = 'Connecter'; $('pseudo').disabled = false; break; } } await attendre(350); }
 };
