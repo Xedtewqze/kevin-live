@@ -1,6 +1,6 @@
 // Son : musique et bruitages fabriqués en direct, plus les phrases du présentateur (voix/*.mp3).
 let A = null, M, V, S, bruit, coupe = false, file = [], parle = false, prochain = 0, pas = 0, mode = 'calme', tension = 0; const voix = {}, dernier = {}, frein = {};
-const PHRASES = ['debut', 'rails', 'kraken', 'proche', 'attaque', 'naufrage', 'vote', 'mystere', 'coffre', 'recif', 'raccourci', 'lagon', 'volcan', 'glace', 'nuit', 'tresor', 'gagne', 'canon', 'or', 'voile', 'baleine', 'foudre', 'vole', 'abonne', 'suivre', 'suivre2', 'objectif', 'presque', 'derniere', 'adieu'], FOND = 0.3;
+const PHRASES = ['debut', 'rails', 'kraken', 'proche', 'attaque', 'naufrage', 'vote', 'mystere', 'coffre', 'recif', 'raccourci', 'lagon', 'volcan', 'glace', 'nuit', 'port', 'ciel', 'desert', 'sakura', 'gateau', 'eau', 'eau2', 'sorti', 'prime', 'likes', 'cadeaux1', 'cadeaux2', 'tresor', 'gagne', 'canon', 'or', 'voile', 'baleine', 'foudre', 'vole', 'abonne', 'suivre', 'suivre2', 'objectif', 'presque', 'derniere', 'adieu'], FOND = 0.3;
 export function demarrer() {
   if (A) { A.resume(); return; } try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   A = new (window.AudioContext || window.webkitAudioContext)(); S = A.createDynamicsCompressor(); S.threshold.value = -14; S.ratio.value = 5; S.connect(A.destination); M = A.createGain(); M.gain.value = coupe ? 0 : FOND; { const P = A.createGain(); P.gain.value = 3.8; M.connect(P); P.connect(S); } V = A.createGain(); V.gain.value = 1.3; V.connect(S);
@@ -9,6 +9,7 @@ export function demarrer() {
   prochain = A.currentTime + 0.1; setInterval(sequence, 40);
 }
 export function dire(p, repos = 12) { if (!A || !voix[p]) return false; const t = A.currentTime; if (t - (dernier[p] ?? -999) < repos || file.length > 1) return false; dernier[p] = t; file.push(p); if (!parle) suivant(); return true; }
+export const libre = () => !parle && !file.length;
 export const occupe = () => parle;
 function suivant() { const p = file.shift(); if (!p) { parle = false; M.gain.setTargetAtTime(coupe ? 0 : FOND, A.currentTime, 0.25); return; } parle = true; M.gain.setTargetAtTime(coupe ? 0 : FOND * 0.28, A.currentTime, 0.06); const s = A.createBufferSource(); s.buffer = voix[p]; s.connect(V); s.onended = suivant; s.start(); }
 export const regler = (m, t) => { mode = m; tension = t; }; export function muet(b) { coupe = b; if (A) M.gain.value = b ? 0 : FOND; }

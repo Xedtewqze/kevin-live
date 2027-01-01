@@ -5,7 +5,8 @@ const BRUIT = `float h3(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.
  float fb(vec3 p){ float a=.5, s=0.; for(int i=0;i<6;i++){ s+=a*n3(p); p=p*2.03+3.1; a*=.5; } return s; }
  float bouffe(vec3 x){ vec3 i=floor(x), f=fract(x); float d=9.; for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){ vec3 g=vec3(a,b,c); vec3 r=g+vec3(h3(i+g),h3(i+g+7.7),h3(i+g+3.3))-f; d=min(d,dot(r,r)); } return 1.-sqrt(d); }
  float cumulus(vec3 p){ return .55*bouffe(p)+.3*bouffe(p*2.1+4.)+.15*bouffe(p*4.3+9.)+.16*fb(p*6.)-.08; }`;
-export function peindreCiel(R, c, L = 2048) {
+// peint le ciel bande par bande : on peut en préparer un pendant le jeu sans à-coup
+export function peindreCiel(R, c, L = 2048, bandes = 1) {
   const rt = new THREE.WebGLRenderTarget(L, L / 2, { type: THREE.HalfFloatType, generateMipmaps: false }); rt.texture.mapping = THREE.EquirectangularReflectionMapping; rt.texture.wrapS = THREE.RepeatWrapping;
   const col = (x) => ({ value: new THREE.Color(x) }), m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { haut: col(c.haut), milieu: col(c.milieu), bas: col(c.bas), nuage: col(c.nuage), ombre: col(c.ombre), astre: col(c.astre), dir: { value: c.soleil.clone().normalize() }, couv: { value: c.couverture }, etoiles: { value: c.etoiles || 0 }, aurore: { value: c.aurore || 0 }, disque: { value: c.disque || 0.9994 } },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
@@ -17,7 +18,8 @@ export function peindreCiel(R, c, L = 2048) {
       // trois rideaux de gros nuages, éclairés du côté du soleil
       for(int i=0;i<3;i++){ float k=float(i); vec3 p=vec3(cos(a),0.,sin(a))*(5.6-k*1.35)+vec3(k*7.3,(y*(9.5-k*1.8)),k*3.1); float h=.085+.15*k; float masse=fb(vec3(cos(a),k*2.,sin(a))*1.7+k*9.); float dens=cumulus(p)-smoothstep(h*.25,h+.33*masse,y)*.95-(1.-couv)*.55+masse*.42-.3; float al=smoothstep(0.,.055,dens)*smoothstep(-.02,.035,y); if(al>.001){ float lum=cumulus(p+dir*.42)-smoothstep(h*.25,h+.33*masse,y)*.95-(1.-couv)*.55+masse*.42-.3; float l=clamp(.72+(dens-lum)*1.9+(y-h*.5)*1.6,0.,1.); vec3 n=mix(ombre,nuage,l); n+=astre*pow(s,9.)*(1.-smoothstep(0.,.32,dens))*.55; n=mix(n,bas,.5-.17*k-smoothstep(0.,.12,y)*.2); c=mix(c,n,al); } }
       c=mix(c,bas,smoothstep(.03,-.02,d.y)); gl_FragColor=vec4(c,1.); }` });
-  const s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; s.add(q); const tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(rt); R.render(s, new THREE.Camera()); R.setRenderTarget(null); R.toneMapping = tm; m.dispose(); return rt.texture;
+  const s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), cam = new THREE.Camera(); q.frustumCulled = false; s.add(q); rt.scissorTest = true; let i = 0;
+  return { rt, suite() { const tm = R.toneMapping, ac = R.autoClear, h = L / 2 / bandes; rt.scissor.set(0, i * h, L, h); R.toneMapping = THREE.NoToneMapping; R.autoClear = false; R.setRenderTarget(rt); R.render(s, cam); R.setRenderTarget(null); R.toneMapping = tm; R.autoClear = ac; if (++i < bandes) return false; m.dispose(); q.geometry.dispose(); return true; } };
 }
 export class Ciel {
   constructor() { this.m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { A: { value: null }, B: { value: null }, k: { value: 0 }, tour: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
