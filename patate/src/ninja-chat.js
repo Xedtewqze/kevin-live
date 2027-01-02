@@ -26,6 +26,8 @@ export class TraducteurNinja {
 
 export class NinjaChat extends VraiChat {
   constructor(envoyer, etat, WS) { super(envoyer, etat, WS); this.tr = new TraducteurNinja(); }
+  // selon la version de l'extension, seuls les messages arrivent : on le dit au lieu de laisser croire que le live est mou
+  bilan() { const c = this.compte; return super.bilan() + (c.chat >= 12 && !c.like ? ' · Ninja n’envoie pas les likes, choisis « TikTok direct »' : ''); }
   // accepte le numéro seul ou un lien de l'extension qui le contient
   static session(t) { t = String(t).trim(); const m = t.match(/[?&](?:session|s|id)=([^&#\s]+)/); const s = m ? decodeURIComponent(m[1]) : t; return /^[\w-]{4,80}$/.test(s) ? s : ''; }
   connecter(session, serveur = RELAIS) { this.fermer(); this.session = NinjaChat.session(session); this.serveur = serveur; this.actif = true; this.rates = 0; this.ouvrir(); }
