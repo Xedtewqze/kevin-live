@@ -20,10 +20,10 @@ small{color:#b4b9c8;display:block;margin-top:4px}
 <div id="info" role="status">Prépare d'abord le jeu, puis lance le live.</div>
 <label for="quel">Le jeu</label><select id="quel"><option value="https://xedtewqze.github.io/kevin-live/">Kevin fuit sa mère</option><option value="https://xedtewqze.github.io/kevin-live/patate/">Sauve ta patate</option><option value="https://xedtewqze.github.io/kevin-live/cap/">Cap Corail</option></select>
 <label for="pseudo">Ton pseudo TikTok</label><div class="duo"><input id="pseudo" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@tonpseudo"><button id="relier" type="button">Connecter</button></div><small id="chat" role="status">Le jeu lira les commentaires, likes, abonnés et cadeaux. Aucun mot de passe.</small>
-<label for="ou">Où envoyer le live</label><select id="ou"><option value="restream">Restream (TikTok et YouTube)</option><option value="tiktok">TikTok direct</option><option value="youtube">YouTube direct</option></select>
-<label for="cle">Clé de stream</label><input id="cle" type="password" autocomplete="off" spellcheck="false"><small id="aide"></small>
-<label><input type="checkbox" id="retenir">Retenir la clé sur ce Chromebook</label>
-<details id="plus"><summary>Réglages</summary><label for="url">Adresse du serveur</label><input id="url" autocomplete="off" spellcheck="false" placeholder="rtmp://…">
+<label for="ou">Où envoyer le live</label><select id="ou"><option value="whip">Restream WHIP : juste le jeu (conseillé)</option><option value="restream">Restream avec une clé</option><option value="tiktok">TikTok direct</option><option value="youtube">YouTube direct</option></select>
+<label for="cle" id="nomCle">Clé de stream</label><input id="cle" type="password" autocomplete="off" spellcheck="false"><small id="aide"></small>
+<label><input type="checkbox" id="retenir">Retenir sur ce Chromebook</label>
+<details id="plus"><summary>Réglages</summary><div id="serveur"><label for="url">Adresse du serveur</label><input id="url" autocomplete="off" spellcheck="false" placeholder="rtmp://…"></div>
 <label for="qualite">Qualité</label><select id="qualite"><option value="max">Meilleure possible (automatique)</option><option value="720">720p (si ça saccade)</option></select>
 <button id="plein" type="button">Plein écran</button></details>
 <button id="go" type="button">Lancer le live</button>
@@ -31,7 +31,7 @@ small{color:#b4b9c8;display:block;margin-top:4px}
 </aside>
 <script>
 const JETON = '__JETON__', $ = i => document.getElementById(i), attendre = ms => new Promise(r => setTimeout(r, ms));
-const SITES = { restream: ['rtmp://live.restream.io/live', 'Restream : « New Stream », puis « Encoder | RTMP ». Copie la clé ici.'], tiktok: ['', 'TikTok donne une adresse et une clé pour chaque live. Copie les deux.'], youtube: ['rtmps://a.rtmps.youtube.com/live2', 'YouTube Studio : « Passer en direct », puis « Clé de stream ».'] };
+const SITES = { whip: ['', 'Restream : « New Stream », « RTMP | Encoder », onglet « WHIP ». Copie l’adresse en entier. Elle contient ta clé : ne la montre pas.'], restream: ['rtmp://live.restream.io/live', 'Restream : « New Stream », puis « Encoder | RTMP ». Copie la clé ici.'], tiktok: ['', 'TikTok donne une adresse et une clé pour chaque live. Copie les deux.'], youtube: ['rtmps://a.rtmps.youtube.com/live2', 'YouTube Studio : « Passer en direct », puis « Clé de stream ».'] };
 const lire = k => { try { return localStorage.getItem('livehd-' + k) || ''; } catch { return ''; } }, ecrire = (k, v) => { try { v ? localStorage.setItem('livehd-' + k, v) : localStorage.removeItem('livehd-' + k); } catch {} };
 const dire = (t, c = '') => { if ($('info').textContent !== t) $('info').textContent = t; $('info').className = c; };
 // toujours lire la réponse jusqu'au bout : sinon Chrome garde un fichier ouvert à chaque appel et la page plante après quelques minutes
@@ -39,9 +39,9 @@ const api = (u, o = {}) => fetch(u, { ...o, headers: { 'X-Jeton': JETON } });
 
 // le cadre fait toujours 9:16 pile ; Chrome le filme en double définition, donc 540 × 960 ici donne 1080 × 1920
 function cadrer() { if (enLive) return; const p = innerHeight > innerWidth, h = p ? innerHeight - 300 : innerHeight, l = p ? innerWidth : innerWidth - 420; const n = Math.max(20, Math.min(60, 2 * Math.floor(Math.min(h / 16, l / 9) / 2))); $('cadre').style.width = n * 9 + 'px'; $('cadre').style.height = n * 16 + 'px'; }
-function site() { const s = $('ou').value; $('url').value = lire('url-' + s) || SITES[s][0]; $('cle').value = lire('cle-' + s); $('retenir').checked = !!lire('cle-' + s); $('aide').textContent = SITES[s][1]; if (s === 'tiktok') $('plus').open = true; }
+function site() { const s = $('ou').value; $('url').value = lire('url-' + s) || SITES[s][0]; $('cle').value = lire('cle-' + s); $('retenir').checked = !!lire('cle-' + s); $('aide').textContent = SITES[s][1]; $('nomCle').textContent = s === 'whip' ? 'Adresse WHIP' : 'Clé de stream'; $('serveur').hidden = s === 'whip'; if (s === 'tiktok') $('plus').open = true; }
 let enLive = false, flux = null, audio = null, veille = null, enreg = null, session = null, envoi = Promise.resolve(), taille = '';
-$('quel').value = lire('jeu') || $('quel').value; if (!$('quel').value) $('quel').selectedIndex = 0; $('ou').value = lire('ou') || 'restream'; site();
+$('quel').value = lire('jeu') || $('quel').value; if (!$('quel').value) $('quel').selectedIndex = 0; $('ou').value = lire('ou') || 'whip'; site();
 $('jeu').src = new URLSearchParams(location.search).get('jeu')?.match(/^http:\/\/localhost:\d+\/[\w./-]*$/)?.[0] || $('quel').value;
 $('quel').onchange = () => { ecrire('jeu', $('quel').value); $('jeu').src = $('quel').value; }; $('ou').onchange = () => { ecrire('ou', $('ou').value); site(); };
 // les jeux ajoutés plus tard arrivent tout seuls dans la liste, sans réinstaller l'appli
@@ -81,7 +81,8 @@ const etat = async () => (await api('/etat')).json();
 async function essayer() { await ouvrir(debitDe(), true); await attendre(2500); const a = await etat(), t = performance.now(); await attendre(4000); const b = await etat(), ips = (b.images - a.images) / (performance.now() - t) * 1000; await fermer(); return ips; }
 
 $('go').onclick = async () => {
-  if (enLive) return arreter('Live arrêté.');
+  if (enLive) return arreter($('ou').value === 'whip' ? 'Envoi arrêté. Pense à terminer le live dans Restream.' : 'Live arrêté.');
+  if ($('ou').value === 'whip') return lancerWhip();
   if (!$('cle').value.trim() || !$('url').value.trim()) return dire('Colle d’abord l’adresse et la clé de stream.', 'mal');
   const s = $('ou').value; ecrire('url-' + s, $('url').value.trim()); ecrire('cle-' + s, $('retenir').checked ? $('cle').value.trim() : '');
   $('go').disabled = true; dire('Dans la fenêtre de Chrome, autorise le partage de cet onglet, avec le son.');
@@ -95,6 +96,16 @@ $('go').onclick = async () => {
     if (enLive) { $('go').disabled = false; $('go').textContent = 'Arrêter tout de suite'; $('finir').hidden = false; diffuser(ips); }
   } catch (e) { if (flux === null && $('go').textContent !== 'Arrêter tout de suite' && !enLive && $('info').className === 'mal') return; arreter(e.name === 'NotAllowedError' ? 'Tu as refusé le partage. Recommence et choisis « Autoriser ».' : e.message, 'mal'); }
 };
+// WHIP : le jeu envoie lui-même son image et son son à Restream. Pas de partage d'onglet, pas de ffmpeg
+let attenteWhip = 0;
+function lancerWhip() {
+  const u = $('cle').value.trim(); if (!/^https:\/\/([\w-]+\.)*restream\.io\/.*whip/i.test(u)) return dire(u ? 'Cette adresse n’est pas la bonne. Prends celle de l’onglet WHIP, elle commence par https://' : 'Colle d’abord l’adresse WHIP de Restream.', 'mal');
+  ecrire('cle-whip', $('retenir').checked ? u : ''); enLive = true; for (const i of ['quel', 'ou', 'cle', 'qualite']) $(i).disabled = true; $('go').textContent = 'Arrêter tout de suite'; $('finir').hidden = false; dire('Connexion à Restream…'); navigator.wakeLock?.request('screen').then(v => { if (enLive) veille = v; else v.release(); }).catch(() => {});
+  clearTimeout(attenteWhip); attenteWhip = setTimeout(() => { if (enLive) arreter('Le jeu ne répond pas. Recharge la page et recommence.', 'mal'); }, 8000); auJeu({ whip: u, large: $('qualite').value === '720' ? 720 : 1080 });
+}
+addEventListener('message', e => { const m = e.data?.envoi; if (!enLive || $('ou').value !== 'whip' || e.source !== $('jeu').contentWindow || e.origin !== new URL($('jeu').src).origin || e.data?.livehd !== 1 || !m) return; clearTimeout(attenteWhip);
+  if (m.code === 'avant') return arreter('Connecte d’abord ton pseudo TikTok, ou touche « Lancer le test » dans le jeu.', 'mal'); if (m.code === 'refus') return arreter(String(m.texte).slice(0, 200), 'mal');
+  const lent = m.code === 'direct' && m.ips < 22; dire(String(m.texte).slice(0, 200).replaceAll(' · ', '\n') + (lent ? '\nÇa rame : ferme les autres onglets, ou choisis 720p dans les réglages.' : m.code === 'direct' ? '\nGarde cette fenêtre visible. Lance le live dans Restream.' : ''), m.code === 'direct' && !lent ? 'bon' : ''); });
 async function diffuser(ips) {
   let debit = debitDe(), rates = 0, reussi = false; const debut = Date.now(), moi = flux;
   while (enLive && flux === moi) {
@@ -114,7 +125,7 @@ async function diffuser(ips) {
   }
 }
 const envoyees = async () => { const s = flux.v.getSettings(); return `${s.width || flux.l} × ${s.height || flux.h}`; };
-async function arreter(mot, c) { const f = flux; const prevenu = finir; finir = 0; $('finir').hidden = true; $('finir').textContent = FINIR; enLive = false; flux = null; $('go').disabled = true; await fermer().catch(() => {}); f?.fermer(); if (prevenu) auJeu({ fin: false }); veille?.release().catch(() => {}); veille = null; for (const i of ['quel', 'ou', 'url', 'cle', 'qualite', 'plein', 'go']) $(i).disabled = false; $('go').textContent = 'Lancer le live'; dire(mot, c); cadrer(); }
+async function arreter(mot, c) { const f = flux; const prevenu = finir; finir = 0; $('finir').hidden = true; $('finir').textContent = FINIR; enLive = false; flux = null; clearTimeout(attenteWhip); if ($('ou').value === 'whip') auJeu({ whip: '' }); $('go').disabled = true; await fermer().catch(() => {}); f?.fermer(); if (prevenu) auJeu({ fin: false }); veille?.release().catch(() => {}); veille = null; for (const i of ['quel', 'ou', 'url', 'cle', 'qualite', 'plein', 'go']) $(i).disabled = false; $('go').textContent = 'Lancer le live'; dire(mot, c); cadrer(); }
 // ---------- finir proprement : le jeu termine sa manche, affiche l'au revoir, puis on coupe. Le bouton est hors de l'image filmée
 const FINIR = 'Finir après cette manche', AU_REVOIR = 14; let finir = 0;
 $('finir').onclick = async () => {
