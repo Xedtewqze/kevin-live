@@ -2,5 +2,6 @@
   { "nom": "Kevin fuit sa mère", "dossier": "" },
   { "nom": "Sauve ta patate", "dossier": "patate/" },
   { "nom": "Cap Corail", "dossier": "cap/" },
-  { "nom": "Cours, Léo !", "dossier": "leo/" }
+  { "nom": "Cours, Léo !", "dossier": "leo/" },
+  { "nom": "Body Beat", "dossier": "beat/" }
 ]
