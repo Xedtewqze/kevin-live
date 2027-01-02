@@ -18,7 +18,7 @@ await Promise.all([document.fonts.load('900 40px M'), document.fonts.load('800 4
 const g = cv.getContext('2d', { alpha: false }); let ech = 1, dpr = min(2, devicePixelRatio || 1), leger = false, T = 0;
 const R = { domElement: cv, render(f) { f(); } };   // l'envoi direct (envoi.js) se branche ici, après chaque image
 let fonds = [], poules = new Map(), dalles = new Map(), touches = null, bouleI = null;
-function taille() { const l = max(1, Math.round(scene_.clientWidth * dpr)), h = max(1, Math.round(scene_.clientHeight * dpr)); if (cv.width === l && cv.height === h) return; cv.width = l; cv.height = h; ech = l / D.LARGE; D.echelle(ech); fonds = []; poules = new Map(); dalles = new Map(); touches = bouleI = null; }
+function taille() { const l = max(1, Math.round(scene_.clientWidth * dpr)), h = max(1, Math.round(cv.clientHeight * dpr)); if (cv.width === l && cv.height === h) return; cv.width = l; cv.height = h; ech = l / D.LARGE; D.echelle(ech); fonds = []; poules = new Map(); dalles = new Map(); touches = bouleI = null; }
 addEventListener('resize', taille);
 const fond = (i) => fonds[i] ||= D.fabriquer(i);
 // poules du public : dessinées une fois par couleur et par pose, puis recopiées
