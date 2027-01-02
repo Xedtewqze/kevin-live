@@ -7,25 +7,26 @@ const texteCle = (d) => [d.common?.displayText?.key, d.common?.displayText?.disp
 export class Traducteur {
   constructor() { this.series = new Map(); this.suivis = new Set(); }
   lire(type, d) {
-    if (!d) return null; const u = d.user || {}, id = String(u.uniqueId || u.userId || u.nickname || ''), nom = String(u.nickname || u.uniqueId || '').trim() || 'Quelqu’un';
+    if (!d) return null; type = String(type || '').replace(/^(?!Webcast)/, 'Webcast').replace(/(Message)?$/, 'Message'); const u = d.user || d.fromUser || {}, id = String(u.uniqueId || u.userId || u.nickname || ''), nom = String(u.nickname || u.uniqueId || '').trim() || 'Quelqu’un';
     if (type === 'WebcastChatMessage') { const texte = String(d.comment ?? d.content ?? ''); return texte ? { type: 'chat', nom, texte } : null; }
-    if (type === 'WebcastLikeMessage') return { type: 'like', nom, nombre: Math.max(1, +(d.likeCount ?? d.count) || 1) };
+    if (type === 'WebcastLikeMessage') return { type: 'like', nom, nombre: Math.max(1, +(d.likeCount ?? d.count ?? d.like_count) || 1) };
     if (type === 'WebcastGiftMessage') {   // une série de roses arrive en plusieurs messages (1, 2, 3… puis la fin) : on ne compte que les nouvelles
       const g = d.giftDetails || d.gift || {}, pieces = +(g.diamondCount ?? d.diamondCount) || 1, genre = +(g.giftType ?? g.type ?? d.giftType), total = Math.max(1, +(d.repeatCount ?? d.comboCount) || 1), cle = [id, d.giftId, d.groupId].join('|'), fin = !!d.repeatEnd;
       let nombre = total; if (genre === 1) { nombre = total - (this.series.get(cle) || 0); if (fin) this.series.delete(cle); else this.series.set(cle, Math.max(total, this.series.get(cle) || 0)); if (this.series.size > 500) this.series.delete(this.series.keys().next().value); }
       return nombre > 0 ? { type: 'cadeau', nom, pieces, nombre, cadeau: String(g.giftName ?? g.name ?? d.giftName ?? '') } : null;
     }
     if (type === 'WebcastSocialMessage') { const t = texteCle(d), a = String(d.action ?? '');
-      if (t.includes('follow') || (!t && a === '1')) { if (this.suivis.has(id)) return null; this.suivis.add(id); return { type: 'abonne', nom }; }   // se désabonner puis revenir ne compte pas deux fois
-      if (t.includes('share') || (!t && a === '3')) return { type: 'partage', nom }; }
+      if (t.includes('follow') || a === '1') { if (this.suivis.has(id)) return null; this.suivis.add(id); return { type: 'abonne', nom }; }   // se désabonner puis revenir ne compte pas deux fois
+      if (t.includes('share') || a === '3') return { type: 'partage', nom }; }
     return null;
   }
 }
 
 export class VraiChat {
   // envoyer(evenement) ; etat(code, phrase) avec code = attente | direct | coupe | refus
-  constructor(envoyer, etat, WS = globalThis.WebSocket) { this.recus = this.dernier = 0; this.mot = ''; this.code = this.dit = ''; this.envoyer = (e) => { this.recus++; if (e.type === 'chat') this.mot = `${e.nom} : ${e.texte}`; envoyer(e); }; this.etat = (c, t) => { if (c === 'refus' && globalThis.document?.body?.classList?.contains('envoi')) c = 'coupe'; this.code = c; this.dit = t; etat(c, t); }; this.garde = 0; this.WS = WS; this.tr = new Traducteur(); this.ws = null; this.minuteur = 0; this.actif = false; this.rates = 0; }
+  constructor(envoyer, etat, WS = globalThis.WebSocket) { this.recus = this.dernier = 0; this.compte = { chat: 0, like: 0, cadeau: 0, abonne: 0, partage: 0 }; this.mot = ''; this.code = this.dit = ''; this.envoyer = (e) => { this.recus++; this.compte[e.type] += e.nombre || 1; if (e.type === 'chat') this.mot = `${e.nom} : ${e.texte}`; envoyer(e); }; this.etat = (c, t) => { if (c === 'refus' && globalThis.document?.body?.classList?.contains('envoi')) c = 'coupe'; this.code = c; this.dit = t; etat(c, t); }; this.garde = 0; this.WS = WS; this.tr = new Traducteur(); this.ws = null; this.minuteur = 0; this.actif = false; this.rates = 0; }
   connecter(pseudo, cle, serveur = SERVEUR) { this.fermer(); this.pseudo = VraiChat.pseudo(pseudo); this.cle = cle.trim(); this.serveur = serveur; this.actif = true; this.rates = 0; this.ouvrir(); }
+  bilan() { const c = this.compte, n = (v, m) => `${v} ${m}${v > 1 ? (m.endsWith('eau') ? 'x' : 's') : ''}`; return [n(c.chat, 'message'), n(c.like, 'like'), n(c.cadeau, 'cadeau'), ...(c.abonne ? [n(c.abonne, 'abonné')] : [])].join(' · '); }
   static pseudo(t) { const m = String(t).trim().match(/@?([\w.]+)(?:\/live)?\/?(?:\?.*)?$/); return m ? m[1] : ''; }
   fermer() { this.actif = false; clearTimeout(this.minuteur); clearInterval(this.garde); const w = this.ws; this.ws = null; try { w?.close(); } catch {} }
   // retour sur la page après un passage dans une autre appli : l'iPhone coupe la liaison sans le dire, elle a l'air ouverte mais plus rien n'arrive
