@@ -134,7 +134,7 @@ addEventListener('visibilitychange', () => { avant = performance.now(); if (!doc
 let avant = 0, nb = 0, som = 0, lent = 0;
 // en live : 30 images/s régulières (ce que Restream envoie), l'ombre part avant la netteté, et jamais moins d'un point par pixel
 const CADENCE = 30, enEnvoi = () => document.body.classList.contains('envoi'), netteLive = () => enEnvoi() ? Math.min(3, (window.envoiLarge || 1080) / (ecran.clientWidth || 1080)) : Math.max(1, Math.min(2, devicePixelRatio || 1, 1080 / (ecran.clientWidth || 1080))), plancher = () => enEnvoi() ? Math.max(1, Math.min(netteLive(), 600 / (ecran.clientWidth || 600))) : 1;   // envoi direct : la netteté ne dépend pas de la taille à l'écran
-function passerEnDirect() { endirect = true; palmares.direct('cap-palmares'); ecran.classList.add('endirect'); dpr = netteLive(); soleil.castShadow = true; nb = som = lent = 0; taille(); }
+function passerEnDirect() { endirect = true; palmares.direct('cap-palmares'); ecran.classList.add('endirect'); dpr = netteLive(); soleil.castShadow = !window.envoiSansOmbre; nb = som = lent = 0; taille(); }
 // taille réelle de l'image que le live va récupérer
 function dirTaille() { const k = devicePixelRatio || 1, l = round(ecran.clientWidth * k), h = round(ecran.clientHeight * k), n = $('#nette'); n.classList.toggle('petite', l < 700); n.textContent = `Image du jeu : ${l} × ${h}. ` + (l < 700 ? 'Trop petite, le live sera flou. Tourne l’écran avec Ctrl + Maj + Actualiser, puis mets le jeu en plein écran.' : 'C’est assez grand pour un live net.'); } addEventListener('resize', dirTaille); dirTaille();
 // l'appli Live HD filme en double définition : Chrome change alors le nombre de points, on suit

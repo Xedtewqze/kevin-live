@@ -17,7 +17,7 @@ button,input{font:inherit;color:inherit;border:0;border-radius:14px;width:100%}b
 #ajout{background:#ffd23a;color:#1b1626;margin-top:16px}#ajout p{color:#1b1626}
 label{display:block;margin:16px 0 6px}input:not([type=radio]){background:#2f2a42;padding:14px;font-size:16px}input::placeholder{color:#9c95b5}form p{font-size:14px;margin-top:6px}form>p{margin:16px 0 -10px}form #mot{margin:10px 0 0}
 .choix{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.choix label{margin:0}.choix input{position:absolute;opacity:0;width:1px}.choix small{display:block;font-size:12px;opacity:.75}.choix span{display:block;text-align:center;padding:12px 6px;border-radius:12px;background:#2f2a42}.choix input:checked+span{background:#fff;color:#1b1626}.choix input:focus-visible+span{outline:3px solid #ffd23a}
-.go{background:#ff3d5a;padding:17px;font-weight:900;font-size:19px;margin-top:22px}.retour{background:none;padding:14px;color:#c9c4da;margin-top:6px}#mot{color:#ffb3bf;min-height:20px}
+.go{background:#ff3d5a;padding:17px;font-weight:900;font-size:19px;margin-top:22px}#essai{background:#3a3550;padding:13px;margin-top:20px}.go{margin-top:10px!important}#mot.bon{color:#7fe0a8}.retour{background:none;padding:14px;color:#c9c4da;margin-top:6px}#mot{color:#ffb3bf;min-height:20px}
 </style>
 </head>
 <body>
@@ -36,7 +36,7 @@ label{display:block;margin:16px 0 6px}input:not([type=radio]){background:#2f2a42
   <p>Pour lire le chat :</p><div class="choix" id="modes" role="radiogroup" aria-label="Lire le chat avec"><label><input type="radio" name="mode" value="euler" checked><span>Euler Stream</span></label><label><input type="radio" name="mode" value="ninja"><span>Ninja</span></label></div>
   <div id="parEuler"><label for="cle">Clé Euler Stream</label><input id="cle" type="password" autocomplete="off"><p>Elle reste sur ce téléphone et n’est envoyée qu’à Euler Stream.</p></div>
   <div id="parNinja" hidden><label for="session">Numéro de session Ninja</label><input id="session" type="password" autocomplete="off"><p>Ton Chromebook doit rester allumé avec Ninja ouvert sur ton live.</p></div>
-  <button class="go">Ouvrir le jeu</button><p id="mot" role="status"></p><button type="button" class="retour">Retour</button>
+  <button type="button" id="essai">Tester le chat</button><button class="go">Ouvrir le jeu</button><p id="mot" role="status"></p><button type="button" class="retour">Retour</button>
 </form>
 <script>
 const $ = s => document.querySelector(s), lire = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -45,11 +45,15 @@ const voie = () => $('[name=voie]:checked').value, mode = () => $('[name=mode]:c
 // la clé est la même partout, le pseudo change selon le jeu (un compte par jeu)
 const partout = k => JEUX.map(j => lire(j[0] + '-' + k)).find(Boolean) || '';
 $('#jeux').append(...JEUX.map(j => { const b = document.createElement('button'), s = document.createElement('span'); b.style.backgroundImage = `url(images/${j[3]}.jpg)`; s.textContent = j[1]; b.append(s); b.onclick = () => { jeu = j; $('#nom').textContent = j[1]; $('#pseudo').value = lire(j[0] + '-pseudo'); $('#cle').value = partout('cle'); $('#session').value = partout('ninja'); $(`[name=mode][value=${partout('mode') === 'ninja' ? 'ninja' : 'euler'}]`).checked = true; $('#whip').value = lire('livehd-whip'); $(`[name=voie][value=${lire('livehd-voie') === 'live' ? 'live' : 'envoi'}]`).checked = true; montrer(); $('#mot').textContent = ''; $('#menu').hidden = true; $('#fiche').hidden = false; scrollTo(0, 0); }; return b; }));
-$('.retour').onclick = () => { $('#fiche').hidden = true; $('#menu').hidden = false; };
+$('.retour').onclick = () => { vrai?.fermer(); $('#fiche').hidden = true; $('#menu').hidden = false; };
 $('#fiche').onsubmit = e => { e.preventDefault(); const m = mode(), p = $('#pseudo').value.trim(), c = $('#cle').value.trim(), n = $('#session').value.trim(), v = voie(), w = $('#whip').value.trim();
   if (v === 'envoi' && !/^https:\/\/([\w-]+\.)*restream\.io\/.*whip/i.test(w)) { $('#mot').textContent = w ? 'Cette adresse n’est pas la bonne. Prends celle de l’onglet WHIP, elle commence par https://' : 'Colle l’adresse WHIP de Restream.'; return; }
   if (m === 'euler' && (!p || !c)) { $('#mot').textContent = 'Il manque le pseudo ou la clé.'; return; } if (m === 'ninja' && !n) { $('#mot').textContent = 'Il manque le numéro de session.'; return; }
   if (p) ecrire(jeu[0] + '-pseudo', p); for (const j of JEUX) { if (c) ecrire(j[0] + '-cle', c); if (n) ecrire(j[0] + '-ninja', n); ecrire(j[0] + '-mode', m); } if (w && v === 'envoi') ecrire('livehd-whip', w); ecrire('livehd-voie', v); location.href = '../' + jeu[2] + '#' + v; };
+// vérifie le pseudo et la clé avant le live
+let vrai = null; $('#essai').onclick = async () => { const M = $('#mot'), dire = (t, ok) => { M.textContent = t; M.className = ok ? 'bon' : ''; }, p = $('#pseudo').value.trim(), c = $('#cle').value.trim(), n = $('#session').value.trim(), m = mode(); if (m === 'euler' ? !p || !c : !n) return dire(m === 'euler' ? 'Il manque le pseudo ou la clé.' : 'Il manque le numéro de session.');
+  dire('Je teste…'); vrai?.fermer(); const { VraiChat } = await import('../src/vrai-chat.js'), { NinjaChat } = await import('../src/ninja-chat.js'); const etat = (code, t) => { if (code === 'direct') dire('Chat connecté. Écris un message dans ton live pour voir.', true); else if (/^En attente/.test(t)) dire('Ta clé est bonne. ' + t.replace('En attente du live de', 'Pas de live en ce moment pour'), true); else dire(t); };
+  vrai = new (m === 'ninja' ? NinjaChat : VraiChat)(e => dire(`Ça marche, reçu : ${e.type === 'chat' ? e.nom + ' : ' + e.texte : e.type === 'like' ? 'des likes de ' + e.nom : 'un signe de ' + e.nom}`, true), etat); m === 'ninja' ? vrai.connecter(NinjaChat.session(n)) : vrai.connecter(p, c); };
 $('#ajout').hidden = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 </script>
 </body>

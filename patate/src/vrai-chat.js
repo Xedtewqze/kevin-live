@@ -24,23 +24,29 @@ export class Traducteur {
 
 export class VraiChat {
   // envoyer(evenement) ; etat(code, phrase) avec code = attente | direct | coupe | refus
-  constructor(envoyer, etat, WS = globalThis.WebSocket) { this.envoyer = envoyer; this.etat = etat; this.WS = WS; this.tr = new Traducteur(); this.ws = null; this.minuteur = 0; this.actif = false; this.rates = 0; }
+  constructor(envoyer, etat, WS = globalThis.WebSocket) { this.recus = this.dernier = 0; this.mot = ''; this.code = this.dit = ''; this.envoyer = (e) => { this.recus++; if (e.type === 'chat') this.mot = `${e.nom} : ${e.texte}`; envoyer(e); }; this.etat = (c, t) => { if (c === 'refus' && globalThis.document?.body?.classList?.contains('envoi')) c = 'coupe'; this.code = c; this.dit = t; etat(c, t); }; this.garde = 0; this.WS = WS; this.tr = new Traducteur(); this.ws = null; this.minuteur = 0; this.actif = false; this.rates = 0; }
   connecter(pseudo, cle, serveur = SERVEUR) { this.fermer(); this.pseudo = VraiChat.pseudo(pseudo); this.cle = cle.trim(); this.serveur = serveur; this.actif = true; this.rates = 0; this.ouvrir(); }
   static pseudo(t) { const m = String(t).trim().match(/@?([\w.]+)(?:\/live)?\/?(?:\?.*)?$/); return m ? m[1] : ''; }
-  fermer() { this.actif = false; clearTimeout(this.minuteur); const w = this.ws; this.ws = null; try { w?.close(); } catch {} }
-  reprendre() { if (this.actif && (!this.ws || this.ws.readyState > 1)) this.ouvrir(); }   // retour sur la page après un passage dans TikTok
+  fermer() { this.actif = false; clearTimeout(this.minuteur); clearInterval(this.garde); const w = this.ws; this.ws = null; try { w?.close(); } catch {} }
+  // retour sur la page après un passage dans une autre appli : l'iPhone coupe la liaison sans le dire, elle a l'air ouverte mais plus rien n'arrive
+  reprendre() { if (this.actif && (!this.ws || this.ws.readyState > 1 || Date.now() - this.dernier > 4000)) this.relancer(); }
+  relancer() { if (!this.pseudo && !this.session) return; this.actif = true; this.lacher(); this.ouvrir(); }
+  lacher() { const w = this.ws; this.ws = null; try { w?.close(); } catch {} }
+  // un live envoie toujours quelque chose (nombre de spectateurs…) : 45 s de silence = liaison morte
+  veiller(silence = 45000) { clearInterval(this.garde); this.garde = setInterval(() => { if (this.actif && this.ws && !globalThis.document?.hidden && Date.now() - this.dernier > (this.vu ? silence : 20000)) this.relancer(); }, 5000); this.garde.unref?.(); }
   ouvrir() {
-    clearTimeout(this.minuteur); this.etat('attente', 'Connexion au chat…'); let ouvert = false, ws;
+    clearTimeout(this.minuteur); this.dernier = Date.now(); this.veiller(); this.etat('attente', 'Connexion au chat…'); let ouvert = false, ws;
     try { ws = this.ws = new this.WS(`${this.serveur}?uniqueId=${encodeURIComponent(this.pseudo)}&apiKey=${encodeURIComponent(this.cle)}&schemaVersion=v2`); } catch { return this.apres(null, false); }
     ws.binaryType = 'arraybuffer'; ws.onopen = () => { ouvert = true; };
-    ws.onmessage = ({ data }) => { if (ws !== this.ws) return; let j; try { j = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch { if (!this.vu) this.etat('coupe', 'Chat reçu, mais illisible'); return; } if (!this.vu) { this.vu = true; this.rates = 0; this.etat('direct', 'Chat connecté : @' + this.pseudo); } for (const m of j.messages || [j]) { let e = null; try { e = this.tr.lire(m.type, m.data); } catch {} if (e) this.envoyer(e); } };
-    ws.onclose = (e) => { if (ws !== this.ws) return; this.ws = null; this.vu = false; this.apres(e.code, ouvert); };
+    ws.onmessage = ({ data }) => { if (ws !== this.ws) return; this.dernier = Date.now(); let j; try { j = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch { if (!this.vu) this.etat('coupe', 'Chat reçu, mais illisible'); return; } if (!this.vu) { this.vu = true; this.rates = 0; this.etat('direct', 'Chat connecté : @' + this.pseudo); } for (const m of j.messages || [j]) { let e = null; try { e = this.tr.lire(m.type, m.data); } catch {} if (e) this.envoyer(e); } };
+    ws.onclose = (e) => { if (ws !== this.ws) return; this.ws = null; this.vu = false; this.apres(e.code, ouvert, e.reason); };
     this.vu = false;
   }
-  apres(code, ouvert) {
+  apres(code, ouvert, raison = '') {
     if (!this.actif) return; const encore = (s, etat, phrase) => { this.etat(etat, phrase); this.minuteur = setTimeout(() => this.ouvrir(), s * 1000); };
-    if (code === 4400 || code === 4401 || code === 4403) { this.actif = false; return this.etat('refus', 'Le pseudo ou la clé est refusé. Vérifie les deux.'); }
-    if (code === 4404) return encore(20, 'attente', 'En attente de ton live…'); if (code === 4005) return encore(20, 'attente', 'Live terminé'); if (code === 4429) return encore(60, 'coupe', 'Trop de connexions, nouvel essai dans 1 min');
+    if (code === 4400 || code === 4401 || code === 4403) { this.actif = false; return this.etat('refus', code === 4400 ? 'Le pseudo est refusé. Vérifie-le.' : 'Le pseudo ou la clé est refusé. Vérifie les deux.'); }
+    if (code === 4404) return /not found|exist/i.test(raison) ? encore(20, 'attente', `@${this.pseudo} introuvable en live. Vérifie le pseudo.`) : encore(10, 'attente', `En attente du live de @${this.pseudo}…`);
+    if (code === 4423) return encore(60, 'coupe', 'Ton live est réservé (âge ou abonnés) : le chat est fermé'); if (code === 4429 && /day|daily/i.test(raison)) return encore(300, 'coupe', 'Limite du jour atteinte chez Euler. Essaie Ninja.'); if (code === 4005) return encore(20, 'attente', 'Live terminé'); if (code === 4429) return encore(60, 'coupe', 'Trop de connexions, nouvel essai dans 1 min');
     this.rates++; if (!ouvert && this.rates >= 4) { this.actif = false; return this.etat('refus', 'Impossible de joindre le chat depuis cette page.'); }
     encore(Math.min(30, 2 ** this.rates), 'coupe', 'Chat coupé, je me reconnecte…');
   }
