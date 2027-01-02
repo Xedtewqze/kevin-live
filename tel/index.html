@@ -40,7 +40,7 @@ label{display:block;margin:16px 0 6px}input:not([type=radio]){background:#2f2a42
 </form>
 <script>
 const $ = s => document.querySelector(s), lire = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-const JEUX = [['kfm', 'Kevin fuit sa mère', '', 'kevin'], ['cl', 'Cours, Léo !', 'leo/', 'leo'], ['patate', 'Sauve ta patate', 'patate/', 'patate'], ['cap', 'Cap Corail', 'cap/', 'cap']]; let jeu;
+const JEUX = [['kfm', 'Kevin fuit sa mère', '', 'kevin'], ['cl', 'Cours, Léo !', 'leo/', 'leo'], ['patate', 'Sauve ta patate', 'patate/', 'patate'], ['cap', 'Cap Corail', 'cap/', 'cap'], ['bb', 'Body Beat', 'beat/', 'beat']]; let jeu;
 const voie = () => $('[name=voie]:checked').value, mode = () => $('[name=mode]:checked').value, montrer = () => { $('#parEuler').hidden = mode() !== 'euler'; $('#parNinja').hidden = mode() !== 'ninja'; $('#parWhip').hidden = voie() !== 'envoi'; }; $('#fiche').onchange = montrer;
 // la clé est la même partout, le pseudo change selon le jeu (un compte par jeu)
 const partout = k => JEUX.map(j => lire(j[0] + '-' + k)).find(Boolean) || '';
