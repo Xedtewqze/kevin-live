@@ -1,7 +1,7 @@
 // Redessine l'affichage du jeu (les panneaux en HTML) dans une image, pour l'envoyer sans filmer l'écran.
 // Chaque boîte est placée par son centre à l'écran et la somme des transformations de ses parents : ça marche aussi pour ce qui tourne ou grossit.
 const px = (v) => parseFloat(v) || 0, SANS = new Set(['CANVAS', 'SCRIPT', 'STYLE', 'FORM', 'INPUT', 'DETAILS']), HORS = new Set(['regie', 'accueil', 'etat', 'fps', 'pouvoirs']);
-const EMOJI = /\p{Extended_Pictographic}/u, transparent = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(c);
+const EMOJI = /\p{Extended_Pictographic}/u, transparent = (c) => !c || c === 'transparent' || /^rgba\(.*,\s*0\)$/.test(c);
 // coupe « a, b(c, d), e » aux virgules de premier niveau
 export const couper = (s) => { const r = []; let n = 0, d = 0; for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '(') n++; else if (c === ')') n--; else if (c === ',' && !n) { r.push(s.slice(d, i).trim()); d = i + 1; } } r.push(s.slice(d).trim()); return r; };
 const arrets = (L) => { const r = []; for (const t of L) { const m = t.match(/^(rgba?\([^)]*\)|#\w+|\w+)\s*(.*)$/); if (!m) continue; const p = m[2].match(/-?[\d.]+(?=%)/g); if (p) for (const v of p) r.push([v / 100, m[1]]); else r.push([null, m[1]]); } if (!r.length) return r; r[0][0] ??= 0; r.at(-1)[0] ??= 1; for (let i = 1; i < r.length; i++) if (r[i][0] == null) { let j = i; while (r[j][0] == null) j++; const a = r[i - 1][0], b = r[j][0]; for (let k = i; k < j; k++) r[k][0] = a + (b - a) * (k - i + 1) / (j - i + 1); } return r; };
