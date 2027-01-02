@@ -2,7 +2,7 @@
 // Dans l'appli du Chromebook (le jeu est dans un cadre), c'est elle qui donne l'adresse WHIP par message.
 // …#live : TikTok filme l'écran. …#envoi : la page envoie elle-même juste le jeu à Restream.
 import { ICI } from './appli-chat.js';
-const $ = (s) => document.querySelector(s), quand = (f, ok) => { const t = setInterval(() => { if (f()) { clearInterval(t); ok(); } }, 120); }, MENU = new URL(/\/(leo|cap|patate)\/[^/]*$/.test(location.pathname) ? '../tel/' : 'tel/', location.href);
+const $ = (s) => document.querySelector(s), quand = (f, ok) => { const t = setInterval(() => { if (f()) { clearInterval(t); ok(); } }, 120); }, MENU = new URL(/\/(leo|cap|patate|beat)\/[^/]*$/.test(location.pathname) ? '../tel/' : 'tel/', location.href);
 if (['#live', '#envoi'].includes(location.hash)) quand(() => !$('#go').hidden && window.jeu, async () => {
   let partir = null; if (location.hash === '#envoi') { const { preparer, adresse } = await import('./envoi.js'); let u = ''; try { u = adresse(localStorage.getItem('livehd-whip')); } catch {} if (!u) return location.replace(MENU); partir = preparer(u, MENU); }
   $('#direct').click(); quand(() => !$('#reglage').hidden, () => {
